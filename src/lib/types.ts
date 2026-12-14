@@ -124,6 +124,8 @@ export interface Order {
   customerPhone: string;
   phoneLast4: string;
   deviceId: string;
+  /** Set on orders taken offline: the phone's own id, so a re-sent order is never saved twice. */
+  clientId?: string;
   status: OrderStatus;
   paymentMethod: PaymentMethod | null;
   paymentStatus: PaymentStatus;

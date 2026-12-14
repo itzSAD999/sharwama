@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { Icon } from "../Icon";
 import { Logo } from "../Logo";
 import { ToastProvider } from "../Toast";
+import { OfflineSync } from "./OfflineSync";
 
 export type VTab = "home" | "queue" | "new" | "scan" | "menu" | "today" | "customers";
 
@@ -79,6 +80,7 @@ export function VShell({ me, on, title, sub, back, actions, children }: { me: Me
           </div>
         </nav>
         <main className="vs-main">
+          <OfflineSync />
           {(title || back) && (
             <header className="vs-top">
               {back && (

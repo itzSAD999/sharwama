@@ -45,7 +45,7 @@ import { safeEqual, verifyPin } from "./pin";
 import { seed } from "./seed";
 import { vendorView } from "../views";
 
-const STORE_VERSION = 10;
+const STORE_VERSION = 11;
 
 interface State {
   version: number;
@@ -336,13 +336,28 @@ export interface CreateOrderInput {
   pickupInMin?: number;
   /** Quick Add: the vendor took full payment while entering the order. */
   paidNow?: { method: "cash" | "momo_manual"; momoTxnLast4?: string };
+  /** Taken with no data (spec exception 6): Z code from the phone, synced later. */
+  offline?: { code: string; clientId: string; createdAt: string };
 }
+
+const OFFLINE_CODE_RE = /^Z\d{3}$/;
 
 const MAX_OPEN_QR_ORDERS = 2;
 
 export function createOrder(input: CreateOrderInput, now = new Date(), ctx?: ActorCtx): Order {
   const s = db();
   const b = mustBusiness(input.businessId);
+  const off = input.offline;
+  if (off) {
+    if (input.source === "qr") throw new OrderError("bad_source", "Only recorded orders can be taken offline.");
+    if (!off.clientId || off.clientId.length > 64) throw new OrderError("bad_offline", "Missing offline id.");
+    // Sent twice (flaky data)? Hand back the one already saved.
+    const dup = s.orders.find((o) => o.businessId === b.id && o.clientId === off.clientId);
+    if (dup) return dup;
+    // Keep the real time it was taken, within the last day and never in the future.
+    const at = Date.parse(off.createdAt);
+    if (Number.isFinite(at) && at <= now.getTime() && now.getTime() - at < 86_400_000) now = new Date(at);
+  }
   if (!b.isOpen && input.source === "qr") throw new OrderError("closed", "Closed – see you tomorrow.");
   if (input.source === "qr" && b.qrOrdersPaused) {
     throw new OrderError("paused", "Busy right now, please order at the counter.");
@@ -408,11 +423,16 @@ export function createOrder(input: CreateOrderInput, now = new Date(), ctx?: Act
   // Daily code: atomic per-(business, day) counter. See machine.ts.
   const serviceDate = serviceDateFor(now, b.timezone);
   const counterKey = `${b.id}:${serviceDate}`;
+  const taken = (c: string) => s.orders.some((o) => o.businessId === b.id && o.serviceDate === serviceDate && o.dayCode === c);
   const seq = (s.dayCounters[counterKey] ?? 0) + 1;
-  const dayCode = formatDayCode(serviceDate, seq);
-  if (s.orders.some((o) => o.businessId === b.id && o.serviceDate === serviceDate && o.dayCode === dayCode)) {
-    throw new OrderError("code_clash", "Please try again.");
+  let dayCode = formatDayCode(serviceDate, seq);
+  if (off) {
+    // Z codes never clash with online letters. Two phones offline at once: next free Z.
+    const want = String(off.code).toUpperCase().replace(/[^A-Z0-9]/g, "");
+    dayCode = OFFLINE_CODE_RE.test(want) ? want : "Z001";
+    for (let n = Number(dayCode.slice(1)); taken(dayCode) && n < 999; ) dayCode = "Z" + String(++n).padStart(3, "0");
   }
+  if (taken(dayCode)) throw new OrderError("code_clash", "Please try again.");
 
   // Link to the customer book automatically by phone number.
   const normPhone = normalizeGhPhone(phone) ?? (payer || null);
@@ -432,6 +452,7 @@ export function createOrder(input: CreateOrderInput, now = new Date(), ctx?: Act
     customerPhone: phone,
     phoneLast4: last4,
     deviceId: input.deviceId ?? "",
+    ...(off ? { clientId: off.clientId } : {}),
     status: startStatus,
     paymentMethod: null,
     paymentStatus: "unpaid",
@@ -480,7 +501,7 @@ export function createOrder(input: CreateOrderInput, now = new Date(), ctx?: Act
   }
 
   // Commit everything together.
-  s.dayCounters[counterKey] = seq;
+  if (!off) s.dayCounters[counterKey] = seq;
   s.orders.push(order);
   s.events.push(...events);
   s.credit.push(...credit);

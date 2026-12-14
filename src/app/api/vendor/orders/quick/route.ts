@@ -4,6 +4,7 @@ import { createOrder, type CartLine } from "@/lib/store";
 import { vendorView } from "@/lib/views";
 
 // Quick Add (journeys D and E): phone and walk-in orders go straight to the queue.
+// Also receives orders taken offline (Z codes) once data returns.
 export async function POST(req: Request) {
   return handle(async () => {
     const s = await requireVendor();
@@ -15,6 +16,7 @@ export async function POST(req: Request) {
       phoneLast4?: string;
       paid?: { method: "cash" | "momo_manual"; momoTxnLast4?: string } | null;
       note?: string;
+      offline?: { code?: string; clientId?: string; createdAt?: string };
     };
     if (b.source !== "phone" && b.source !== "walk_in") throw new OrderError("bad_source", "Pick phone or walk-in.");
     const str = (v: unknown) => (typeof v === "string" ? v : "");
@@ -35,6 +37,7 @@ export async function POST(req: Request) {
         note: str(b.note),
         createdBy: s.staffId,
         paidNow: paid,
+        offline: b.offline ? { code: str(b.offline.code), clientId: str(b.offline.clientId), createdAt: str(b.offline.createdAt) } : undefined,
       },
       new Date(),
       { actor: s.staffId, role: s.role },

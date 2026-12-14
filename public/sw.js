@@ -1,6 +1,7 @@
 // Minimal service worker: makes the app installable and lets the menu
 // open instantly / offline from cache. API calls always go to the network.
-const CACHE = "sharwa-v1";
+// Staff pages fall back to their last copy when there is no data.
+const CACHE = "sharwa-v2";
 
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (e) => {
@@ -26,6 +27,23 @@ self.addEventListener("fetch", (e) => {
             return res;
           }),
       ),
+    );
+    return;
+  }
+
+  // Staff pages: always fresh when there is data; with no data, the last copy
+  // (so Record order still opens and can save orders with Z codes).
+  if (req.mode === "navigate" && (url.pathname === "/v" || url.pathname.startsWith("/v/")) && url.pathname !== "/v/login") {
+    e.respondWith(
+      fetch(req)
+        .then((res) => {
+          if (res.ok && !res.redirected) {
+            const copy = res.clone(); // clone now, before the page reads the body
+            caches.open(CACHE).then((c) => c.put(req, copy));
+          }
+          return res;
+        })
+        .catch(() => caches.match(req).then((hit) => hit || caches.match("/v/new")).then((hit) => hit || Response.error())),
     );
     return;
   }

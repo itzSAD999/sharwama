@@ -1164,3 +1164,9 @@ textarea.field { padding: 14px 18px; min-height: 88px; resize: vertical; }
 .swapopt.on { background: #fff; color: var(--ink); }
 .swapopt.on small { color: var(--ink-2); }
 .swapopt:disabled { opacity: .4; }
+/* offline sync bar */
+.offbar { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; background: var(--d1); border: 1px solid var(--d-line); border-radius: 16px; padding: 10px 14px; margin-bottom: 16px; color: #fff; font-size: 14px; font-weight: 700; }
+.offbar span { display: inline-flex; align-items: center; gap: 8px; }
+.offbar .off-now { color: #ffd166; }
+.offbar .off-err { color: #ff8a8d; }
+.offbar .link { color: #fff; min-height: 0; font-size: 13px; }

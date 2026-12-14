@@ -12,6 +12,7 @@ import { api, waNumber } from "@/lib/client";
 import { cedis } from "@/lib/money";
 import type { getAdminMenu } from "@/lib/store";
 import type { VendorOrder } from "@/lib/views";
+import { isNetworkError, queueOrder } from "@/lib/offline";
 
 type AdminMenu = ReturnType<typeof getAdminMenu>;
 type Item = AdminMenu["items"][number];
@@ -32,7 +33,7 @@ export function QuickAddClient({ menu, businessName, preselect }: { menu: AdminM
   const [done, setDone] = useState<{ order: VendorOrder; receiptPath: string } | null>(null);
   const [payOther, setPayOther] = useState<VendorOrder | null>(null);
   // Walk-ins: the form clears at once for the next customer; the code stays big here.
-  const [saved, setSaved] = useState<VendorOrder | null>(null);
+  const [saved, setSaved] = useState<{ id: string; dayCode: string; paid: boolean; total: number; offline?: boolean } | null>(null);
   const { busy, err, run, setErr } = useBusy();
 
   const cats = ["All", ...new Set(menu.items.map((i) => i.category))];
@@ -83,16 +84,31 @@ export function QuickAddClient({ menu, businessName, preselect }: { menu: AdminM
 
   async function save() {
     setErr("");
-    const r = await run(() =>
-      api<{ order: VendorOrder; receiptPath: string }>("/api/vendor/orders/quick", {
-        source,
-        lines: lines.map((l) => ({ variantId: l.variantId, qty: l.qty, modifierIds: l.modifierIds, note: l.note })),
-        customerName: name,
-        customerPhone: source === "phone" ? phone : "",
-        phoneLast4: l4,
-        paid: payc === "cash" || payc === "momo_manual" ? { method: payc, momoTxnLast4: txn } : null,
-      }),
-    );
+    const body = {
+      source,
+      lines: lines.map((l) => ({ variantId: l.variantId, qty: l.qty, modifierIds: l.modifierIds, note: l.note })),
+      customerName: name,
+      customerPhone: source === "phone" ? phone : "",
+      phoneLast4: l4,
+      paid: payc === "cash" || payc === "momo_manual" ? { method: payc, momoTxnLast4: txn } : null,
+    };
+    let offline = false;
+    const r = await run(async () => {
+      try {
+        return await api<{ order: VendorOrder; receiptPath: string }>("/api/vendor/orders/quick", body);
+      } catch (e) {
+        if (!isNetworkError(e) || payc === "other") throw e;
+        offline = true;
+        return null;
+      }
+    });
+    if (offline) {
+      // No data: keep it on this phone with a Z code; it syncs when data returns.
+      const q = queueOrder(body, total, !!body.paid);
+      setSaved({ id: q.clientId, dayCode: q.code, paid: q.paid, total, offline: true });
+      reset();
+      return;
+    }
     if (!r) return;
     if (payc === "other") {
       setPayOther(r.order);
@@ -100,7 +116,7 @@ export function QuickAddClient({ menu, businessName, preselect }: { menu: AdminM
     } else if (r.order.source === "phone") {
       setDone(r);
     } else {
-      setSaved(r.order);
+      setSaved({ id: r.order.id, dayCode: r.order.dayCode, paid: r.order.paymentStatus === "paid", total: r.order.totalPesewas });
       reset();
     }
   }
@@ -148,11 +164,11 @@ export function QuickAddClient({ menu, businessName, preselect }: { menu: AdminM
           {saved && (
             <div className="saved" key={saved.id} role="status">
               <span>
-                <small>Saved · say it and write it down</small>
+                <small>{saved.offline ? "Saved on this phone · syncs when data returns" : "Saved · say it and write it down"}</small>
                 <b>{saved.dayCode}</b>
               </span>
               <span className="r">
-                {saved.paymentStatus === "paid" ? "Paid" : "To pay"} · {cedis(saved.totalPesewas)}
+                {saved.paid ? "Paid" : "To pay"} · {cedis(saved.total)}
                 <button className="link" onClick={() => setSaved(null)} aria-label="Hide">
                   <Icon name="close" size={16} />
                 </button>
