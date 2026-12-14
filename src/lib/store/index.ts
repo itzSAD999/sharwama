@@ -45,7 +45,7 @@ import { safeEqual, verifyPin } from "./pin";
 import { seed } from "./seed";
 import { vendorView } from "../views";
 
-const STORE_VERSION = 5;
+const STORE_VERSION = 7;
 
 interface State {
   version: number;
@@ -507,7 +507,7 @@ function resolveCustomer(order: Order, input: ConfirmPaymentInput, now: Date): C
     if (!c) throw new OrderError("not_found", "Customer not found.");
     return c;
   }
-  if (input.customer) return upsertCustomer(order.businessId, input.customer.name, input.customer.phone, now);
+  if (input.customer) return upsertCustomer(order.businessId, String(input.customer.name ?? ""), String(input.customer.phone ?? ""), now);
   if (order.customerId) return s.customers.find((c) => c.id === order.customerId)!;
   throw new OrderError("customer_required", "Pick or add the customer first.");
 }

@@ -1112,3 +1112,8 @@ textarea.field { padding: 14px 18px; min-height: 88px; resize: vertical; }
 .phone .snack-photo { height: 150px; border-radius: 18px; }
 .phone .snack-list { grid-template-columns: 1fr !important; gap: 10px; }
 .phone .snack .hit { display: none; }
+.snack-text { flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 8px; }
+@media (min-width: 720px) { .hero-sec .cat-head small { display: none; } }
+.drawer { z-index: 96; }
+.drawer-scrim { z-index: 95; }
+.gmap-card svg { width: 40px !important; height: 40px !important; flex: none; position: static !important; }

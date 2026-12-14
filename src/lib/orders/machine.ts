@@ -142,7 +142,7 @@ export const REFERENCE_RE = /^[A-Z]{2,5}-\d{6}-[A-Z]\d{3,4}-[A-Z0-9]{3}$/;
 // MoMo matching uses the payer number, normalised to 233XXXXXXXXX.
 
 export function normalizeGhPhone(input: string): string | null {
-  let d = input.replace(/\D/g, "");
+  let d = String(input ?? "").replace(/\D/g, "");
   if (d.startsWith("00233")) d = d.slice(2);
   if (d.length === 10 && d.startsWith("0")) d = "233" + d.slice(1);
   if (d.length === 9) d = "233" + d;
