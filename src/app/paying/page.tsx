@@ -6,7 +6,7 @@ import { cedis } from "@/lib/money";
 import { getMenu } from "@/lib/store";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Paying · Sharwa Girls" };
+export const metadata = { title: "Paying · Shawarma Girls" };
 
 export default function PayingPage() {
   const menu = getMenu(process.env.DEFAULT_STAND ?? "demo");

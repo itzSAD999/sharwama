@@ -31,6 +31,8 @@ export function QuickAddClient({ menu, businessName, preselect }: { menu: AdminM
   const [txn, setTxn] = useState("");
   const [done, setDone] = useState<{ order: VendorOrder; receiptPath: string } | null>(null);
   const [payOther, setPayOther] = useState<VendorOrder | null>(null);
+  // Walk-ins: the form clears at once for the next customer; the code stays big here.
+  const [saved, setSaved] = useState<VendorOrder | null>(null);
   const { busy, err, run, setErr } = useBusy();
 
   const cats = ["All", ...new Set(menu.items.map((i) => i.category))];
@@ -92,8 +94,15 @@ export function QuickAddClient({ menu, businessName, preselect }: { menu: AdminM
       }),
     );
     if (!r) return;
-    if (payc === "other") setPayOther(r.order);
-    setDone(r);
+    if (payc === "other") {
+      setPayOther(r.order);
+      setDone(r);
+    } else if (r.order.source === "phone") {
+      setDone(r);
+    } else {
+      setSaved(r.order);
+      reset();
+    }
   }
 
   function reset() {
@@ -136,6 +145,20 @@ export function QuickAddClient({ menu, businessName, preselect }: { menu: AdminM
         </div>
 
         <aside className="qa-ticket">
+          {saved && (
+            <div className="saved" key={saved.id} role="status">
+              <span>
+                <small>Saved · say it and write it down</small>
+                <b>{saved.dayCode}</b>
+              </span>
+              <span className="r">
+                {saved.paymentStatus === "paid" ? "Paid" : "To pay"} · {cedis(saved.totalPesewas)}
+                <button className="link" onClick={() => setSaved(null)} aria-label="Hide">
+                  <Icon name="close" size={16} />
+                </button>
+              </span>
+            </div>
+          )}
           <div className="row" style={{ justifyContent: "space-between" }}>
             <b className="h2">New order</b>
             {count > 0 && (

@@ -8,10 +8,10 @@ export function seed() {
     {
       id: DEMO_BUSINESS_ID,
       slug: "demo",
-      name: "Sharwa Girls",
+      name: "Shawarma Girls",
       momoMerchantId: "123456",
       momoNumber: "024 000 0000",
-      momoAccountName: "Sharwa Girls",
+      momoAccountName: "Shawarma Girls",
       onlinePaymentsEnabled: false,
       isOpen: true,
       qrOrdersPaused: false,

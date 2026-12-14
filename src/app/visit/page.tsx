@@ -6,7 +6,7 @@ import { waNumber } from "@/lib/phone";
 import { getMenu } from "@/lib/store";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Visit us · Sharwa Girls" };
+export const metadata = { title: "Visit us · Shawarma Girls" };
 
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 

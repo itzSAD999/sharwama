@@ -4,7 +4,7 @@ import { getMenu } from "@/lib/store";
 import { Walkthrough } from "./Walkthrough";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "How it works · Sharwa Girls" };
+export const metadata = { title: "How it works · Shawarma Girls" };
 
 export default function HowItWorks() {
   const menu = getMenu(process.env.DEFAULT_STAND ?? "demo");

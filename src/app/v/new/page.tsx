@@ -4,7 +4,7 @@ import { requireMe } from "@/lib/vendorPage";
 import { QuickAddClient } from "./QuickAddClient";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Record order · Sharwa Girls" };
+export const metadata = { title: "Record order · Shawarma Girls" };
 
 export default async function NewOrderPage({ searchParams }: { searchParams: Promise<{ add?: string }> }) {
   const { me, businessId } = await requireMe();

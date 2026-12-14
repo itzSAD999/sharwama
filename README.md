@@ -1,4 +1,4 @@
-# Sharwa Girls – shawarma stand ordering (trial build)
+# Shawarma Girls – shawarma stand ordering (trial build)
 
 Spec: `Shawarma stand ordering system spec.md`.
 
@@ -46,7 +46,7 @@ To test on a phone on the same Wi-Fi, open `http://<your-PC-IP>:3000/`.
 | `src/lib/orders/machine.ts` | Order state machine (spec §4) and daily code rules |
 | `src/lib/store/` | Local data store (JSON in `.data/`). Each function becomes a Supabase RPC later |
 | `src/app/api` | Route handlers the screens call |
-| `src/components/Logo.tsx` | Sharwa Girls logo (SVG) |
+| `src/components/Logo.tsx` | Shawarma Girls logo (SVG) |
 | `src/components/NetLogos.tsx` | MTN / Telecel / AT marks (simple SVG badges, not the official logo files) |
 
 Delete `.data/dev-store.json` to reset the demo data. Uploaded menu photos go to `.data/uploads`.

@@ -122,7 +122,7 @@ export function Walkthrough({ menu }: { menu: MenuSnapshot }) {
           <div className="ptop">
             <LogoMark size={30} />
             <b style={{ fontSize: 15 }}>
-              Sharwa<span style={{ color: "#e0603a" }}> Girls</span>
+              Shawarma<span style={{ color: "#e0603a" }}> Girls</span>
             </b>
             <span className="spacer" style={{ flex: 1 }} />
             <span className="openpill">
@@ -427,17 +427,17 @@ const CONFETTI = Array.from({ length: 28 }, (_, i) => ({
   d: (i % 6) * 40,
 }));
 
-/** "Sharwa Pro" badge for finishing the walkthrough. */
+/** "Shawarma Pro" badge for finishing the walkthrough. */
 function Medal() {
   return (
     <div className="badge-won">
-      <svg className="medal" viewBox="0 0 120 120" aria-label="Sharwa Pro badge">
+      <svg className="medal" viewBox="0 0 120 120" aria-label="Shawarma Pro badge">
         <path d="M38 6h18l8 34H46ZM82 6H64l-8 34h18Z" fill="#e0603a" />
         <circle cx="60" cy="72" r="42" fill="#c6f432" />
         <circle cx="60" cy="72" r="33" fill="#141414" />
         <path d="M60 50l6.4 13 14.3 2.1-10.4 10.1 2.5 14.3L60 82.7l-12.8 6.8 2.5-14.3-10.4-10.1 14.3-2.1Z" fill="#c6f432" />
       </svg>
-      <b style={{ fontSize: 20 }}>Sharwa Pro unlocked</b>
+      <b style={{ fontSize: 20 }}>Shawarma Pro unlocked</b>
     </div>
   );
 }

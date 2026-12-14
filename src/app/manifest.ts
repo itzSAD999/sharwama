@@ -2,8 +2,8 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Sharwa Girls – shawarma orders",
-    short_name: "Sharwa Girls",
+    name: "Shawarma Girls – shawarma orders",
+    short_name: "Shawarma Girls",
     start_url: "/v",
     scope: "/",
     display: "standalone",

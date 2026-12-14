@@ -3,7 +3,7 @@ import { requireMe } from "@/lib/vendorPage";
 import { ScanClient } from "./ScanClient";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Scan · Sharwa Girls" };
+export const metadata = { title: "Scan · Shawarma Girls" };
 
 export default async function ScanPage() {
   const { me } = await requireMe();

@@ -4,7 +4,7 @@ import { requireMe } from "@/lib/vendorPage";
 import { CustomersClient } from "./CustomersClient";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Customers · Sharwa Girls" };
+export const metadata = { title: "Customers · Shawarma Girls" };
 
 export default async function CustomersPage() {
   const { me, businessId } = await requireMe();

@@ -1,4 +1,4 @@
-/** Sharwa Girls mark: a wrapped shawarma in a round badge. */
+/** Shawarma Girls mark: a wrapped shawarma in a round badge. */
 export function LogoMark({ size = 40, className }: { size?: number; className?: string }) {
   return (
     <svg width={size} height={size} viewBox="0 0 48 48" className={className} aria-hidden>
@@ -24,7 +24,7 @@ export function Logo({ size = 40, dark = false, sub }: { size?: number; dark?: b
       <LogoMark size={size} />
       <span className="logo-words">
         <b>
-          Sharwa<i>Girls</i>
+          Shawarma<i>Girls</i>
         </b>
         {sub && <small>{sub}</small>}
       </span>

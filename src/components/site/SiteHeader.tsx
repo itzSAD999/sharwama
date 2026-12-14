@@ -31,7 +31,7 @@ export function SiteHeader({ on, children, onTour }: { on?: Page; children?: Rea
   return (
     <header className="appbar">
       <div className="appbar-in">
-        <Link href="/" aria-label="Sharwa Girls menu" className="appbar-logo">
+        <Link href="/" aria-label="Shawarma Girls menu" className="appbar-logo">
           <Logo size={38} />
         </Link>
         <nav className="appnav" aria-label="Pages">

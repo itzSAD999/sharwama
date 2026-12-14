@@ -27,7 +27,7 @@ const CAT_ORDER = ["Shawarma", "Fries", "Drinks", "Combos"];
 const rank = (c: string) => (CAT_ORDER.includes(c) ? CAT_ORDER.indexOf(c) : 99);
 
 const TOUR: TourStep[] = [
-  { title: "Welcome to Sharwa Girls", body: "Order in 3 taps and skip the queue. Here's a 20-second tour." },
+  { title: "Welcome to Shawarma Girls", body: "Order in 3 taps and skip the queue. Here's a 20-second tour." },
   { target: '[data-tour="cats"]', title: "Jump to a section", body: "Tap Shawarma, Fries, Drinks or Combos to scroll straight there." },
   { target: '[data-tour="popular"]', title: "Swipe the favourites", body: "The big cards are what most people order. Swipe sideways to see them all." },
   { target: '[data-tour="add"]', title: "Tap + to add", body: "Pick a size, tap chips like No pepper, and add a note only if you need one." },

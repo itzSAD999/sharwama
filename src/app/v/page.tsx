@@ -4,7 +4,7 @@ import { requireMe } from "@/lib/vendorPage";
 import { DashboardClient } from "./DashboardClient";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Dashboard · Sharwa Girls" };
+export const metadata = { title: "Dashboard · Shawarma Girls" };
 
 export default async function VendorHome() {
   const { me, businessId } = await requireMe();

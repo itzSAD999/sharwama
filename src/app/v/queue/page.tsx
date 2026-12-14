@@ -5,7 +5,7 @@ import { vendorView } from "@/lib/views";
 import { QueueClient } from "./QueueClient";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Queue · Sharwa Girls" };
+export const metadata = { title: "Queue · Shawarma Girls" };
 
 export default async function QueuePage() {
   const { me, businessId } = await requireMe();

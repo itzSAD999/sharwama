@@ -4,7 +4,7 @@ import { requireMe } from "@/lib/vendorPage";
 import { MenuAdminClient } from "./MenuAdminClient";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Menu & stock · Sharwa Girls" };
+export const metadata = { title: "Menu & stock · Shawarma Girls" };
 
 export default async function MenuAdminPage() {
   const { me, businessId } = await requireMe();

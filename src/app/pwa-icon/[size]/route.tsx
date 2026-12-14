@@ -1,6 +1,6 @@
 import { ImageResponse } from "next/og";
 
-// App icon: the Sharwa Girls mark on the brand's near-black.
+// App icon: the Shawarma Girls mark on the brand's near-black.
 export async function GET(_req: Request, ctx: { params: Promise<{ size: string }> }) {
   const { size: raw } = await ctx.params;
   const size = raw === "512" ? 512 : 192;

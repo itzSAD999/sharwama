@@ -6,10 +6,10 @@ import "./globals.css";
 const jakarta = Plus_Jakarta_Sans({ subsets: ["latin"], variable: "--font-jakarta", weight: ["500", "600", "700", "800"] });
 
 export const metadata: Metadata = {
-  title: "Sharwa Girls",
+  title: "Shawarma Girls",
   description: "Order shawarma ahead and skip the queue.",
   manifest: "/manifest.webmanifest",
-  appleWebApp: { capable: true, title: "Sharwa Girls", statusBarStyle: "default" },
+  appleWebApp: { capable: true, title: "Shawarma Girls", statusBarStyle: "default" },
 };
 
 export const viewport: Viewport = {

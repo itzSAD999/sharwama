@@ -41,7 +41,7 @@ export function VShell({ me, on, title, sub, back, actions, children }: { me: Me
       <div className={`vs ${mini ? "mini" : ""}`}>
         <nav className="vnav" aria-label="Staff">
           <div className="brand">
-            <Logo dark size={36} sub={me.businessName === "Sharwa Girls" ? "Staff" : me.businessName} />
+            <Logo dark size={36} sub={me.businessName === "Shawarma Girls" ? "Staff" : me.businessName} />
             <button className="rail-toggle" onClick={toggle} aria-label={mini ? "Expand sidebar" : "Collapse sidebar"} title={mini ? "Expand" : "Collapse"}>
               <Icon name={mini ? "next" : "back"} size={18} />
             </button>

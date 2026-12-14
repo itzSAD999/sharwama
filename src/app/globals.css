@@ -1,5 +1,5 @@
 /* =========================================================================
-   Sharwa Girls design system
+   Shawarma Girls design system
    - Warm off-white canvas, pastel tinted cards, black pill buttons (customer)
    - Lime on near-black (vendor), same components, same status colours
    - 8 px spacing grid; type scale 14 / 16 / 20 / 28 / 48+ (spec 7b)
@@ -1145,3 +1145,16 @@ textarea.field { padding: 14px 18px; min-height: 88px; resize: vertical; }
 .signoutall { margin-top: 24px; text-align: center; font-size: 13px; color: var(--d-muted); }
 .signoutall .link { color: var(--d-muted); min-height: 0; font-size: 13px; }
 .signoutall .link.danger { color: #ff8a8d; font-weight: 800; }
+.saved { display: flex; align-items: center; justify-content: space-between; gap: 12px; background: var(--accent); color: var(--ink); border-radius: 18px; padding: 12px 16px; margin-bottom: 16px; animation: inUp .3s var(--ease) both; }
+.saved span { display: grid; }
+.saved small { font-size: 12px; font-weight: 800; opacity: .7; }
+.saved b { font-size: 40px; line-height: 1; font-weight: 800; letter-spacing: -0.03em; }
+.saved .r { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 15px; }
+.saved .link { color: var(--ink); min-height: 0; }
+@media (max-width: 1023px) { .saved { position: fixed; z-index: 55; top: 12px; left: 12px; right: 12px; margin: 0; box-shadow: 0 14px 40px rgba(0,0,0,.4); } }
+@media (max-width: 400px) {
+  .appbar-in .logo-words b { font-size: 15px; }
+  .openpill { padding: 0; width: 36px; justify-content: center; }
+  .openpill .short, .openpill .long { display: none !important; }
+  .openpill { font-size: 0; }
+}
