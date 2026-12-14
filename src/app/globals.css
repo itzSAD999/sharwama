@@ -830,3 +830,20 @@ textarea.field { padding: 14px 18px; min-height: 88px; resize: vertical; }
 .openpill .short { display: none; }
 @media (max-width: 420px) { .openpill .short { display: inline; } }
 @media (min-width: 720px) { .hero-photo { height: 340px; } }
+
+/* collapsible staff sidebar (desktop) */
+.rail-toggle { display: none; }
+@media (min-width: 1024px) {
+  .vs { transition: grid-template-columns .25s var(--ease); }
+  .vnav { transition: padding .25s var(--ease); overflow: hidden; }
+  .vnav .brand { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .rail-toggle { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 10px; color: var(--d-muted); background: var(--d2); flex: none; }
+  .rail-toggle:hover { color: #fff; }
+  .vs.mini { grid-template-columns: 84px minmax(0, 1fr) !important; }
+  .vs.mini .vnav { padding: 20px 12px; align-items: center; }
+  .vs.mini .vnav .brand { flex-direction: column; padding: 0 0 20px; }
+  .vs.mini .vnav .brand .logo-words { display: none; }
+  .vs.mini .vnav .lbl-long { display: none; }
+  .vs.mini .vnav a, .vs.mini .vnav .desk-out { justify-content: center; padding: 0; width: 52px; min-height: 52px; }
+  .vs.mini .vnav .sep { width: 40px; }
+}
