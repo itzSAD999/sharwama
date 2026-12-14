@@ -8,6 +8,7 @@ Spec: `Shawarma stand ordering system spec.md`.
 npm install
 npm run dev          # http://localhost:3000
 npm test             # state machine + daily-code tests
+npm run test:sql     # runs the Supabase migration in PGlite and checks the rules
 ```
 
 - Customer menu: `/` (same as `/s/demo`)
@@ -57,6 +58,20 @@ Demo menu photos in `public/images/menu` are free stock photos from Pexels (free
 use, no attribution required). Replace them with the stand's own photos before launch: the owner
 can upload a photo per item in `/v/menu`.
 
+## Database (Supabase)
+
+`supabase/migrations/0001_init.sql` is the schema for when we connect Supabase:
+- all the spec section 6 tables;
+- row-level security per stand;
+- the daily-code counter;
+- the state machine as `transition_order()`, plus `mark_paid()`, `expire_unpaid()` and `get_receipt()`.
+
+`npm run test:sql` checks it against real Postgres (PGlite), with no account needed.
+
+## Offline
+
+With no data, Record order saves orders on the phone with Z codes (Z001…). They sync on their own when data returns. A re-sent order is never saved twice, and a Z code already used by another phone moves to the next free one.
+
 ## Next
 
-Supabase (tables, RLS, realtime) → Moolre online payments → offline Quick Add.
+Connect Supabase (swap `src/lib/store` for calls to the functions above, realtime for the queue) → Moolre online payments.
