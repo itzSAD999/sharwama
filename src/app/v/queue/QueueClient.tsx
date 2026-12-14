@@ -155,7 +155,7 @@ export function QueueClient({ initial }: { initial: VendorOrder[] }) {
     <>
       <header className="vs-top">
         <div className="t">
-          <h1>Live queue</h1>
+          <h1>Orders</h1>
           <p>
             {orders.filter((o) => ["queued", "preparing", "ready", "awaiting_payment"].includes(o.status)).length} open · {collectedToday} handed over today
           </p>

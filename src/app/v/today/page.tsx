@@ -9,7 +9,7 @@ export const metadata = { title: "Today · Sharwa Girls" };
 export default async function TodayPage() {
   const { me, businessId } = await requireMe();
   return (
-    <VShell me={me} on="today" title="Today" sub="Totals by method, then count the cash and close." back="/v">
+    <VShell me={me} on="today" title="Today & close" back="/v">
       <TodayClient initial={getToday(businessId)} owner={me.role === "owner"} />
     </VShell>
   );

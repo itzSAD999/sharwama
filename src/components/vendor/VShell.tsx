@@ -16,14 +16,14 @@ export interface Me {
 
 const MAIN: { k: VTab; href: string; icon: string; short: string; long: string }[] = [
   { k: "home", href: "/v", icon: "home", short: "Home", long: "Dashboard" },
-  { k: "queue", href: "/v/queue", icon: "queue", short: "Queue", long: "Live queue" },
+  { k: "queue", href: "/v/queue", icon: "queue", short: "Orders", long: "Orders" },
   { k: "new", href: "/v/new", icon: "plus", short: "Record", long: "Record order" },
-  { k: "scan", href: "/v/scan", icon: "scan", short: "Scan", long: "Scan & hand over" },
+  { k: "scan", href: "/v/scan", icon: "scan", short: "Hand over", long: "Hand over" },
 ];
 const MORE: { k: VTab; href: string; icon: string; long: string }[] = [
-  { k: "menu", href: "/v/menu", icon: "menu", long: "Menu & stock" },
-  { k: "today", href: "/v/today", icon: "chart", long: "Today & close day" },
-  { k: "customers", href: "/v/customers", icon: "people", long: "Customers on credit" },
+  { k: "menu", href: "/v/menu", icon: "menu", long: "Menu & sold out" },
+  { k: "today", href: "/v/today", icon: "chart", long: "Today & close" },
+  { k: "customers", href: "/v/customers", icon: "people", long: "Credit" },
 ];
 
 /** Staff app frame: side rail on desktop, bottom tabs on phones. */

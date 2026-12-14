@@ -10,7 +10,7 @@ export default async function NewOrderPage({ searchParams }: { searchParams: Pro
   const { me, businessId } = await requireMe();
   const { add } = await searchParams;
   return (
-    <VShell me={me} on="new" title="Record an order" sub="Walk-in or phone call. Tap the food, who it's for, how they paid.">
+    <VShell me={me} on="new" title="Record order">
       <QuickAddClient menu={getAdminMenu(businessId)} businessName={me.businessName} preselect={add} />
     </VShell>
   );

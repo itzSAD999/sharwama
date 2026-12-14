@@ -8,7 +8,7 @@ export const metadata = { title: "Scan · Sharwa Girls" };
 export default async function ScanPage() {
   const { me } = await requireMe();
   return (
-    <VShell me={me} on="scan" title="Scan & hand over" sub="Check every pickup before food leaves the stand.">
+    <VShell me={me} on="scan" title="Hand over">
       <ScanClient />
     </VShell>
   );

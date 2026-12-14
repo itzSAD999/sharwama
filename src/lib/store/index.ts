@@ -45,7 +45,7 @@ import { safeEqual, verifyPin } from "./pin";
 import { seed } from "./seed";
 import { vendorView } from "../views";
 
-const STORE_VERSION = 7;
+const STORE_VERSION = 8;
 
 interface State {
   version: number;

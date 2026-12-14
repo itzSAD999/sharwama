@@ -97,6 +97,7 @@ export function MenuClient({ menu, home = false }: { menu: MenuSnapshot; home?: 
 
   function saveLine(item: Item, l: Omit<CartLine, "key" | "itemId">, edit?: CartLine) {
     const line = { ...l, itemId: item.id };
+    writeFav(item.id, { variantId: l.variantId, modifierIds: l.modifierIds });
     if (edit) {
       const at = lines.indexOf(edit);
       const rest = lines.filter((x) => x.key !== edit.key);
@@ -112,6 +113,26 @@ export function MenuClient({ menu, home = false }: { menu: MenuSnapshot; home?: 
 
   const qtyOf = (id: string) => lines.filter((l) => l.itemId === id).reduce((t, l) => t + l.qty, 0);
   const open = (it: Item) => it.isAvailable && canOrder && setSheet({ item: it });
+
+  // One tap: the bag button adds this phone's usual (or the default size) straight away.
+  const [added, setAdded] = useState<{ item: Item; key: string; text: string; n: number } | null>(null);
+  function quickAdd(it: Item) {
+    if (!it.isAvailable || !canOrder) return;
+    const fav = readFav(it.id);
+    const v = it.variants.find((x) => x.id === fav?.variantId) ?? it.variants.find((x) => x.label === "Big") ?? it.variants[0];
+    const chips = (fav?.modifierIds ?? []).filter((id) => menu.modifiers.some((m) => m.id === id));
+    const line = { itemId: it.id, variantId: v.id, qty: 1, modifierIds: chips, note: "" };
+    set(addToCart(slug, line));
+    setBump((n) => n + 1);
+    const label = it.variants.length > 1 ? `${v.label} ${it.name}` : it.name;
+    const extras = menu.modifiers.filter((m) => chips.includes(m.id)).map((m) => m.label);
+    setAdded({ item: it, key: lineKey(line), text: [label, ...extras].join(" · "), n: Date.now() });
+  }
+  useEffect(() => {
+    if (!added) return;
+    const t = setTimeout(() => setAdded(null), 3500);
+    return () => clearTimeout(t);
+  }, [added]);
 
   const cartView = (
     <CartView
@@ -177,7 +198,7 @@ export function MenuClient({ menu, home = false }: { menu: MenuSnapshot; home?: 
             )}
 
 
-            {popular.length > 0 && <HeroCards items={popular} canOrder={canOrder} qtyOf={qtyOf} onOpen={open} />}
+            {popular.length > 0 && <HeroCards items={popular} canOrder={canOrder} qtyOf={qtyOf} onOpen={open} onAdd={quickAdd} />}
 
             <nav className="cats" data-tour="cats" aria-label="Menu sections">
               {cats.map((c) => {
@@ -209,7 +230,7 @@ export function MenuClient({ menu, home = false }: { menu: MenuSnapshot; home?: 
                   </div>
                   <div className="snack-list">
                     {list.map((it) => (
-                      <SnackCard key={it.id} it={it} q={qtyOf(it.id)} canOrder={canOrder} onOpen={open} />
+                      <SnackCard key={it.id} it={it} q={qtyOf(it.id)} canOrder={canOrder} onOpen={open} onAdd={quickAdd} />
                     ))}
                   </div>
                 </section>
@@ -223,14 +244,32 @@ export function MenuClient({ menu, home = false }: { menu: MenuSnapshot; home?: 
       <SiteFooter b={b} />
 
       {count > 0 && !cartOpen && !checkout && !sheet && (
-        <button className="cartbar" onClick={() => setCartOpen(true)}>
+        <button className="cartbar" onClick={() => setCheckout(true)}>
           <span className="info">
             {count} {count === 1 ? "item" : "items"} <small>· {cedis(subtotal)}</small>
           </span>
           <span className="go">
-            View order <Icon name="next" size={18} />
+            Checkout <Icon name="next" size={18} />
           </span>
         </button>
+      )}
+
+      {added && !sheet && !checkout && (
+        <div className="added" key={added.n} role="status">
+          <Icon name="check" size={18} stroke={3} />
+          <span className="grow">
+            Added <b>{added.text}</b>
+          </span>
+          <button
+            onClick={() => {
+              const l = lines.find((x) => x.key === added.key);
+              if (l) setSheet({ item: added.item, edit: l });
+              setAdded(null);
+            }}
+          >
+            Change
+          </button>
+        </div>
       )}
 
       {sheet && <ItemSheet menu={menu} item={sheet.item} edit={sheet.edit} onClose={() => setSheet(null)} onSave={(l) => saveLine(sheet.item, l, sheet.edit)} />}
@@ -299,7 +338,7 @@ export function MenuClient({ menu, home = false }: { menu: MenuSnapshot; home?: 
 
 /* ---------------- Product cards (reference style) ---------------- */
 
-function SnackCard({ it, q, canOrder, onOpen, hero, behind }: { it: Item; q: number; canOrder: boolean; onOpen: (it: Item) => void; hero?: boolean; behind?: boolean }) {
+function SnackCard({ it, q, canOrder, onOpen, onAdd, hero, behind }: { it: Item; q: number; canOrder: boolean; onOpen: (it: Item) => void; onAdd: (it: Item) => void; hero?: boolean; behind?: boolean }) {
   const from = Math.min(...it.variants.map((v) => v.pricePesewas));
   const sizes = it.variants.length > 1 ? it.variants.map((v) => v.label).join(" · ") : "";
   return (
@@ -316,15 +355,15 @@ function SnackCard({ it, q, canOrder, onOpen, hero, behind }: { it: Item; q: num
           {it.variants.length > 1 && <small>from</small>}
           {cedis(from)}
         </span>
-        <button className="snack-bag" disabled={!it.isAvailable || !canOrder} onClick={() => onOpen(it)} aria-label={`Add ${it.name}`} data-tour={hero ? "add" : undefined}>
-          <Icon name="bag" size={22} />
+        <button className="snack-bag" disabled={!it.isAvailable || !canOrder} onClick={() => onAdd(it)} aria-label={`Add ${it.name}`} data-tour={hero ? "add" : undefined}>
+          <Icon name="plus" size={24} />
         </button>
       </div>
     </article>
   );
 }
 
-function HeroCards({ items, canOrder, qtyOf, onOpen }: { items: Item[]; canOrder: boolean; qtyOf: (id: string) => number; onOpen: (it: Item) => void }) {
+function HeroCards({ items, canOrder, qtyOf, onOpen, onAdd }: { items: Item[]; canOrder: boolean; qtyOf: (id: string) => number; onOpen: (it: Item) => void; onAdd: (it: Item) => void }) {
   const row = useRef<HTMLDivElement>(null);
   const [i, setI] = useState(0);
   const step = () => {
@@ -340,7 +379,7 @@ function HeroCards({ items, canOrder, qtyOf, onOpen }: { items: Item[]; canOrder
       </div>
       <div className="hero-row" ref={row} onScroll={(e) => setI(Math.round(e.currentTarget.scrollLeft / step()))}>
         {items.map((it, n) => (
-          <SnackCard key={it.id} it={it} q={qtyOf(it.id)} canOrder={canOrder} onOpen={onOpen} hero behind={n !== i} />
+          <SnackCard key={it.id} it={it} q={qtyOf(it.id)} canOrder={canOrder} onOpen={onOpen} onAdd={onAdd} hero behind={n !== i} />
         ))}
       </div>
     </section>
@@ -399,6 +438,22 @@ export function CartView({ menu, lines, setLines, onEdit }: { menu: MenuSnapshot
 
 /* ---------------- Item sheet: size, chips, note ---------------- */
 
+type Fav = { variantId: string; modifierIds: string[] };
+function readFav(itemId: string): Fav | null {
+  try {
+    return (JSON.parse(localStorage.getItem("sv_fav") ?? "{}") as Record<string, Fav>)[itemId] ?? null;
+  } catch {
+    return null;
+  }
+}
+function writeFav(itemId: string, f: Fav) {
+  try {
+    const all = JSON.parse(localStorage.getItem("sv_fav") ?? "{}") as Record<string, Fav>;
+    all[itemId] = f;
+    localStorage.setItem("sv_fav", JSON.stringify(all));
+  } catch {}
+}
+
 export function ItemSheet({
   menu,
   item,
@@ -422,6 +477,17 @@ export function ItemSheet({
   const [noteOpen, setNoteOpen] = useState(!!edit?.note);
   const chipsFor = item.category === "Drinks" ? [] : menu.modifiers;
   const loaded = useRef(false);
+
+  // This phone's usual for this item (size + chips) comes back first.
+  useEffect(() => {
+    if (edit || dark) return;
+    const fav = readFav(item.id);
+    if (!fav) return;
+    loaded.current = true;
+    if (item.variants.some((v) => v.id === fav.variantId)) setVariantId(fav.variantId);
+    setMods(fav.modifierIds.filter((id) => chipsFor.some((m) => m.id === id)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Remembered chips: this phone's last free chips (e.g. No pepper) come back on.
   useEffect(() => {
