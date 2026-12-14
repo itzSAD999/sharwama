@@ -1,0 +1,1073 @@
+// Local data store used while we build the screens.
+//
+// It keeps everything in memory and saves to .data/dev-store.json so data
+// survives a dev-server restart. Every exported function here maps to one
+// Supabase RPC later (create_order, confirm_payment, transition_order, ...),
+// so the screens and API routes won't change when we swap it out.
+
+import "server-only";
+import { randomBytes } from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import {
+  OrderError,
+  REFERENCE_RE,
+  TERMINAL,
+  UNPAID_EXPIRY_MS,
+  applyTransition,
+  formatDayCode,
+  makeReference,
+  normalizeGhPhone,
+  serviceDateFor,
+} from "../orders/machine";
+import type {
+  Actor,
+  Business,
+  CreditEntry,
+  Customer,
+  DayClose,
+  ItemVariant,
+  MenuItem,
+  MenuSnapshot,
+  Modifier,
+  Order,
+  OrderEvent,
+  OrderItem,
+  OrderSource,
+  OrderStatus,
+  PaymentMethod,
+  PublicBusiness,
+  ReceiptView,
+  Refund,
+  Staff,
+} from "../types";
+import { safeEqual, verifyPin } from "./pin";
+import { seed } from "./seed";
+
+const STORE_VERSION = 5;
+
+interface State {
+  version: number;
+  businesses: Business[];
+  staff: Staff[];
+  menuItems: MenuItem[];
+  variants: ItemVariant[];
+  modifiers: Modifier[];
+  orders: Order[];
+  events: OrderEvent[];
+  refunds: Refund[];
+  customers: Customer[];
+  credit: CreditEntry[];
+  dayCloses: DayClose[];
+  dayCounters: Record<string, number>;
+}
+
+const FILE = path.join(process.cwd(), ".data", "dev-store.json");
+const g = globalThis as unknown as { __store?: State };
+
+function fresh(): State {
+  return {
+    version: STORE_VERSION,
+    ...seed(),
+    orders: [],
+    events: [],
+    refunds: [],
+    customers: [],
+    credit: [],
+    dayCloses: [],
+    dayCounters: {},
+  };
+}
+
+function db(): State {
+  if (g.__store?.version === STORE_VERSION) return g.__store;
+  try {
+    const s = JSON.parse(fs.readFileSync(FILE, "utf8")) as State;
+    // Demo data only: a store from an older build is simply reset.
+    g.__store = s.version === STORE_VERSION ? s : fresh();
+  } catch {
+    g.__store = fresh();
+  }
+  save();
+  return g.__store!;
+}
+
+function save() {
+  fs.mkdirSync(path.dirname(FILE), { recursive: true });
+  fs.writeFileSync(FILE, JSON.stringify(g.__store, null, 1));
+}
+
+const uuid = () => crypto.randomUUID();
+
+/** Who is acting, and with what authority. */
+export interface ActorCtx {
+  actor: Actor;
+  role: "owner" | "staff" | "customer" | "system";
+}
+
+// ---- Businesses & menu ---------------------------------------------------
+
+export function toPublicBusiness(b: Business): PublicBusiness {
+  const { slug, name, momoMerchantId, momoNumber, momoAccountName, onlinePaymentsEnabled, isOpen, qrOrdersPaused, phone, onlineFeePesewas, tagline, location, hours } = b;
+  return { slug, name, momoMerchantId, momoNumber, momoAccountName, onlinePaymentsEnabled, isOpen, qrOrdersPaused, phone, onlineFeePesewas, tagline, location, hours };
+}
+
+export function getBusinessBySlug(slug: string): Business | null {
+  return db().businesses.find((b) => b.slug === slug) ?? null;
+}
+
+export function getBusiness(id: string): Business | null {
+  return db().businesses.find((b) => b.id === id) ?? null;
+}
+
+function mustBusiness(id: string): Business {
+  const b = getBusiness(id);
+  if (!b) throw new OrderError("not_found", "Unknown stand.");
+  return b;
+}
+
+export function getMenu(slug: string): MenuSnapshot | null {
+  const s = db();
+  const b = getBusinessBySlug(slug);
+  if (!b) return null;
+  const items = s.menuItems
+    .filter((m) => m.businessId === b.id)
+    .sort((a, z) => a.sortOrder - z.sortOrder)
+    .map((m) => ({ ...m, variants: s.variants.filter((v) => v.menuItemId === m.id) }));
+  const modifiers = s.modifiers.filter((m) => m.businessId === b.id).sort((a, z) => a.sortOrder - z.sortOrder);
+  return { business: toPublicBusiness(b), items, modifiers };
+}
+
+export function setItemAvailable(businessId: string, itemId: string, isAvailable: boolean): MenuItem {
+  const m = db().menuItems.find((x) => x.id === itemId && x.businessId === businessId);
+  if (!m) throw new OrderError("not_found", "Item not found.");
+  m.isAvailable = isAvailable;
+  save();
+  return m;
+}
+
+export function updateBusinessFlags(businessId: string, ctx: ActorCtx, flags: { isOpen?: boolean; qrOrdersPaused?: boolean }): Business {
+  if (ctx.role !== "owner") throw new OrderError("owner_only", "Only the owner can open, close or pause the stand.");
+  const b = mustBusiness(businessId);
+  if (typeof flags.isOpen === "boolean") b.isOpen = flags.isOpen;
+  if (typeof flags.qrOrdersPaused === "boolean") b.qrOrdersPaused = flags.qrOrdersPaused;
+  save();
+  return b;
+}
+
+// ---- Staff ---------------------------------------------------------------
+
+export function loginWithPin(slug: string, pin: string): Staff | null {
+  const b = getBusinessBySlug(slug);
+  if (!b || !/^\d{4,6}$/.test(pin)) return null;
+  return db().staff.find((s) => s.businessId === b.id && verifyPin(pin, s.pinHash)) ?? null;
+}
+
+export function getStaff(id: string): Staff | null {
+  return db().staff.find((s) => s.id === id) ?? null;
+}
+
+function ownerApproves(businessId: string, ctx: ActorCtx, ownerPin?: string): boolean {
+  if (ctx.role === "owner") return true;
+  if (!ownerPin || !/^\d{4,6}$/.test(ownerPin)) return false;
+  return db().staff.some((s) => s.businessId === businessId && s.role === "owner" && verifyPin(ownerPin, s.pinHash));
+}
+
+// ---- Customers on credit (spec §3) ----------------------------------------
+
+export function balanceOf(customerId: string): number {
+  return db().credit.filter((e) => e.customerId === customerId).reduce((t, e) => t + e.amountPesewas, 0);
+}
+
+/** Date the current unpaid run started (balance went from 0 to owed). */
+function owedSince(customerId: string): string | null {
+  let bal = 0;
+  let since: string | null = null;
+  for (const e of db().credit.filter((x) => x.customerId === customerId).sort((a, z) => a.createdAt.localeCompare(z.createdAt))) {
+    const before = bal;
+    bal += e.amountPesewas;
+    if (before <= 0 && bal > 0) since = e.createdAt;
+    if (bal <= 0) since = null;
+  }
+  return since;
+}
+
+export interface CustomerSummary extends Customer {
+  balancePesewas: number;
+  owedSince: string | null;
+}
+
+export function listCustomers(businessId: string): { customers: CustomerSummary[]; totalOwed: number } {
+  const customers = db()
+    .customers.filter((c) => c.businessId === businessId)
+    .map((c) => ({ ...c, balancePesewas: balanceOf(c.id), owedSince: owedSince(c.id) }))
+    .sort((a, z) => {
+      if (a.owedSince && z.owedSince) return a.owedSince.localeCompare(z.owedSince);
+      if (a.owedSince) return -1;
+      if (z.owedSince) return 1;
+      return a.name.localeCompare(z.name);
+    });
+  return { customers, totalOwed: customers.reduce((t, c) => t + Math.max(0, c.balancePesewas), 0) };
+}
+
+export function getCustomerDetail(businessId: string, customerId: string) {
+  const s = db();
+  const c = s.customers.find((x) => x.id === customerId && x.businessId === businessId);
+  if (!c) throw new OrderError("not_found", "Customer not found.");
+  const entries = s.credit
+    .filter((e) => e.customerId === c.id)
+    .sort((a, z) => z.createdAt.localeCompare(a.createdAt))
+    .map((e) => {
+      const o = e.orderId ? s.orders.find((x) => x.id === e.orderId) : null;
+      return { ...e, dayCode: o?.dayCode ?? null, reference: o?.reference ?? null };
+    });
+  const orders = s.orders.filter((o) => o.customerId === c.id);
+  const counts = new Map<string, number>();
+  for (const o of orders) for (const i of o.items) counts.set(`${i.variantLabel} ${i.itemName}`, (counts.get(`${i.variantLabel} ${i.itemName}`) ?? 0) + i.qty);
+  const usual = [...counts.entries()].sort((a, z) => z[1] - a[1]).slice(0, 2).map(([k]) => k);
+  return { customer: c, balancePesewas: balanceOf(c.id), owedSince: owedSince(c.id), entries, usual, orderCount: orders.length };
+}
+
+/** Find by phone, or add to the customer book. */
+export function upsertCustomer(businessId: string, name: string, phone: string, now = new Date()): Customer {
+  const b = mustBusiness(businessId);
+  const p = normalizeGhPhone(phone);
+  if (!p) throw new OrderError("bad_phone", "Enter a valid phone number, e.g. 024 123 4567.");
+  const s = db();
+  const existing = s.customers.find((c) => c.businessId === b.id && c.phone === p);
+  if (existing) {
+    if (name.trim() && !existing.name) existing.name = name.trim();
+    return existing;
+  }
+  if (!name.trim()) throw new OrderError("name_required", "Enter the customer's name.");
+  const c: Customer = {
+    id: uuid(),
+    businessId: b.id,
+    name: name.trim().slice(0, 40),
+    phone: p,
+    creditLimitPesewas: b.defaultCreditLimitPesewas,
+    note: "",
+    createdAt: now.toISOString(),
+  };
+  s.customers.push(c);
+  save();
+  return c;
+}
+
+export function setCreditLimit(businessId: string, customerId: string, limitPesewas: number, ctx: ActorCtx): Customer {
+  if (ctx.role !== "owner") throw new OrderError("owner_only", "Only the owner can change a credit limit.");
+  const c = db().customers.find((x) => x.id === customerId && x.businessId === businessId);
+  if (!c) throw new OrderError("not_found", "Customer not found.");
+  if (!(Number.isInteger(limitPesewas) && limitPesewas >= 0 && limitPesewas <= 100_000)) throw new OrderError("bad_amount", "Pick a limit between GH₵ 0 and 1,000.");
+  c.creditLimitPesewas = limitPesewas;
+  save();
+  return c;
+}
+
+export function recordRepayment(
+  businessId: string,
+  customerId: string,
+  input: { amountPesewas: number; method: "cash" | "momo"; momoTxnLast4?: string; note?: string },
+  ctx: ActorCtx,
+  now = new Date(),
+): CreditEntry {
+  const c = db().customers.find((x) => x.id === customerId && x.businessId === businessId);
+  if (!c) throw new OrderError("not_found", "Customer not found.");
+  const amt = Math.trunc(input.amountPesewas);
+  if (!(amt > 0)) throw new OrderError("bad_amount", "Enter the amount paid.");
+  const bal = balanceOf(c.id);
+  if (amt > bal) throw new OrderError("too_much", `They only owe ${(bal / 100).toFixed(2)}.`);
+  const txn = (input.momoTxnLast4 ?? "").replace(/\D/g, "");
+  if (input.method === "momo" && !/^\d{4}$/.test(txn)) {
+    throw new OrderError("txn_required", "Enter the last 4 digits of the MoMo transaction ID from your SMS.");
+  }
+  const e: CreditEntry = {
+    id: uuid(),
+    businessId,
+    customerId: c.id,
+    orderId: null,
+    type: "repayment",
+    amountPesewas: -amt,
+    method: input.method,
+    momoTxnLast4: input.method === "momo" ? txn : "",
+    staffId: ctx.actor,
+    note: (input.note ?? "").slice(0, 120),
+    createdAt: now.toISOString(),
+  };
+  db().credit.push(e);
+  save();
+  return e;
+}
+
+// ---- Orders --------------------------------------------------------------
+
+export interface CartLine {
+  variantId: string;
+  qty: number;
+  modifierIds: string[];
+  note?: string;
+}
+
+export interface CreateOrderInput {
+  businessId: string;
+  source: OrderSource;
+  lines: CartLine[];
+  customerName?: string;
+  customerPhone?: string;
+  phoneLast4?: string;
+  deviceId?: string;
+  note?: string;
+  /** Short reference, e.g. "Room 12, Hall 3". */
+  pickupNote?: string;
+  createdBy: Actor;
+  /** How the customer says they'll pay. "online" adds the online charge. */
+  payIntent?: "online" | "cash" | "momo";
+  /** The number the customer will pay MoMo from (required for "momo"). */
+  momoPayerNumber?: string;
+  /** 0 = now, or minutes from now. */
+  pickupInMin?: number;
+  /** Quick Add: the vendor took full payment while entering the order. */
+  paidNow?: { method: "cash" | "momo_manual"; momoTxnLast4?: string };
+}
+
+const MAX_OPEN_QR_ORDERS = 2;
+
+export function createOrder(input: CreateOrderInput, now = new Date(), ctx?: ActorCtx): Order {
+  const s = db();
+  const b = mustBusiness(input.businessId);
+  if (!b.isOpen && input.source === "qr") throw new OrderError("closed", "Closed – see you tomorrow.");
+  if (input.source === "qr" && b.qrOrdersPaused) {
+    throw new OrderError("paused", "Busy right now, please order at the counter.");
+  }
+  if (!input.lines.length) throw new OrderError("empty", "The order is empty.");
+  if (input.lines.length > 30) throw new OrderError("too_big", "That's a lot! Please order at the counter.");
+
+  const phone = (input.customerPhone ?? "").replace(/\D/g, "");
+  const last4 = input.phoneLast4?.replace(/\D/g, "") || phone.slice(-4);
+  if (input.source === "phone" && !/^\d{4}$/.test(last4)) {
+    throw new OrderError("last4_required", "Enter the last 4 digits of the caller's number.");
+  }
+
+  let payer = "";
+  if (input.payIntent === "momo" || input.payIntent === "online") {
+    const n = normalizeGhPhone(input.momoPayerNumber || input.customerPhone || "");
+    if (!n) throw new OrderError("payer_required", "Enter the MoMo number you'll pay from, e.g. 024 123 4567.");
+    payer = n;
+  }
+  const pickupIn = Math.trunc(Number(input.pickupInMin ?? 0));
+  if (![0, 15, 30].includes(pickupIn)) throw new OrderError("bad_pickup", "Pick now, 15 or 30 minutes.");
+
+  // Spam control: at most 2 open QR orders per phone or device.
+  if (input.source === "qr") {
+    const open = s.orders.filter(
+      (o) =>
+        o.businessId === b.id &&
+        !TERMINAL.includes(o.status) &&
+        ((input.deviceId && o.deviceId === input.deviceId) || (phone && o.customerPhone === phone)),
+    );
+    if (open.length >= MAX_OPEN_QR_ORDERS) {
+      throw new OrderError("too_many_open", "You already have 2 open orders. Collect or wait for them first.");
+    }
+  }
+
+  // Prices are computed here from the menu, never trusted from the client.
+  const orderId = uuid();
+  const items: OrderItem[] = input.lines.map((line) => {
+    const variant = s.variants.find((v) => v.id === line.variantId);
+    const item = variant && s.menuItems.find((m) => m.id === variant.menuItemId && m.businessId === b.id);
+    if (!variant || !item) throw new OrderError("bad_item", "Something in the order is no longer on the menu.");
+    if (!item.isAvailable) throw new OrderError("sold_out", `${item.name} just sold out.`);
+    const qty = Math.trunc(line.qty);
+    if (!(qty >= 1 && qty <= 20)) throw new OrderError("bad_qty", "Pick between 1 and 20.");
+    const mods = [...new Set(line.modifierIds)].map((id) => {
+      const m = s.modifiers.find((x) => x.id === id && x.businessId === b.id);
+      if (!m) throw new OrderError("bad_modifier", "Unknown extra.");
+      return { id: m.id, label: m.label, priceDeltaPesewas: m.priceDeltaPesewas, group: m.group };
+    });
+    return {
+      id: uuid(),
+      orderId,
+      variantId: variant.id,
+      itemName: item.name,
+      variantLabel: variant.label,
+      qty,
+      unitPricePesewas: variant.pricePesewas + mods.reduce((t, m) => t + m.priceDeltaPesewas, 0),
+      modifiers: mods,
+      note: (line.note ?? "").slice(0, 80),
+    };
+  });
+
+  // Daily code: atomic per-(business, day) counter. See machine.ts.
+  const serviceDate = serviceDateFor(now, b.timezone);
+  const counterKey = `${b.id}:${serviceDate}`;
+  const seq = (s.dayCounters[counterKey] ?? 0) + 1;
+  const dayCode = formatDayCode(serviceDate, seq);
+  if (s.orders.some((o) => o.businessId === b.id && o.serviceDate === serviceDate && o.dayCode === dayCode)) {
+    throw new OrderError("code_clash", "Please try again.");
+  }
+
+  // Link to the customer book automatically by phone number.
+  const normPhone = normalizeGhPhone(phone) ?? (payer || null);
+  const customer = normPhone ? s.customers.find((c) => c.businessId === b.id && c.phone === normPhone) : undefined;
+
+  const startStatus: OrderStatus = input.source === "qr" ? "awaiting_payment" : "queued";
+  const subtotal = items.reduce((t, i) => t + i.unitPricePesewas * i.qty, 0);
+  // Online charge: once per order, never per item, never for counter payments.
+  const onlineFee = input.payIntent === "online" ? b.onlineFeePesewas : 0;
+  let order: Order = {
+    id: orderId,
+    businessId: b.id,
+    serviceDate,
+    dayCode,
+    source: input.source,
+    customerName: (input.customerName ?? "").trim().slice(0, 40),
+    customerPhone: phone,
+    phoneLast4: last4,
+    deviceId: input.deviceId ?? "",
+    status: startStatus,
+    paymentMethod: null,
+    paymentStatus: "unpaid",
+    totalPesewas: subtotal + onlineFee,
+    onlineFeePesewas: onlineFee,
+    receiptToken: randomBytes(20).toString("base64url"), // 160 bits
+    reference: makeReference(b.refPrefix, serviceDate, dayCode, randomBytes(3)),
+    momoPayerNumber: payer,
+    momoTxnLast4: "",
+    pickupAt: pickupIn ? new Date(now.getTime() + pickupIn * 60_000).toISOString() : null,
+    pickupNote: (input.pickupNote ?? "").trim().slice(0, 40),
+    amountReceivedPesewas: null,
+    waivedPesewas: 0,
+    waiveReason: "",
+    owedPesewas: 0,
+    customerId: customer?.id ?? null,
+    note: (input.note ?? "").slice(0, 200),
+    createdBy: input.createdBy,
+    createdAt: now.toISOString(),
+    paidAt: null,
+    readyAt: null,
+    collectedAt: null,
+    cancelReason: "",
+    items,
+  };
+
+  const events: OrderEvent[] = [
+    {
+      id: uuid(),
+      businessId: b.id,
+      orderId,
+      actor: input.createdBy,
+      fromStatus: null,
+      toStatus: startStatus,
+      at: order.createdAt,
+      meta: { kind: "created", source: input.source },
+    },
+  ];
+  let credit: CreditEntry[] = [];
+
+  if (input.paidNow) {
+    const r = paymentPatch(order, { method: input.paidNow.method, momoTxnLast4: input.paidNow.momoTxnLast4 }, ctx ?? { actor: input.createdBy, role: "staff" }, now);
+    order = r.order;
+    events.push(...r.events);
+    credit = r.credit;
+  }
+
+  // Commit everything together.
+  s.dayCounters[counterKey] = seq;
+  s.orders.push(order);
+  s.events.push(...events);
+  s.credit.push(...credit);
+  save();
+  return order;
+}
+
+// ---- Confirm payment: full, short (waive / owe) or on credit -------------
+
+export const WAIVE_REASONS = ["Short", "Regular", "Staff meal", "Other"] as const;
+
+export interface ConfirmPaymentInput {
+  method: "cash" | "momo_manual" | "credit";
+  momoTxnLast4?: string;
+  /** Cash/MoMo actually received. Defaults to the full total. */
+  amountReceivedPesewas?: number;
+  /** What to do when less than the total was received. */
+  shortfall?: "waive" | "owe";
+  waiveReason?: string;
+  /** Needed to owe or to sell on credit. */
+  customer?: { id: string } | { name: string; phone: string };
+  /** Owner's PIN, when a staff member goes over a limit. */
+  ownerPin?: string;
+}
+
+function resolveCustomer(order: Order, input: ConfirmPaymentInput, now: Date): Customer {
+  const s = db();
+  if (input.customer && "id" in input.customer) {
+    const id = input.customer.id;
+    const c = s.customers.find((x) => x.id === id && x.businessId === order.businessId);
+    if (!c) throw new OrderError("not_found", "Customer not found.");
+    return c;
+  }
+  if (input.customer) return upsertCustomer(order.businessId, input.customer.name, input.customer.phone, now);
+  if (order.customerId) return s.customers.find((c) => c.id === order.customerId)!;
+  throw new OrderError("customer_required", "Pick or add the customer first.");
+}
+
+function paymentPatch(
+  order: Order,
+  input: ConfirmPaymentInput,
+  ctx: ActorCtx,
+  now: Date,
+): { order: Order; events: OrderEvent[]; credit: CreditEntry[] } {
+  if (order.paymentStatus === "paid") throw new OrderError("already_paid", "Already paid.");
+  if (order.status === "cancelled" || order.status === "expired") throw new OrderError("not_allowed", `This order is ${order.status}.`);
+  const b = mustBusiness(order.businessId);
+  const total = order.totalPesewas;
+  const credit: CreditEntry[] = [];
+  let received = 0;
+  let waived = 0;
+  let owed = 0;
+  let waiveReason = "";
+  let customer: Customer | null = null;
+  let txn = "";
+  const method: PaymentMethod = input.method;
+
+  const entry = (type: CreditEntry["type"], amount: number): CreditEntry => ({
+    id: uuid(),
+    businessId: order.businessId,
+    customerId: customer!.id,
+    orderId: order.id,
+    type,
+    amountPesewas: amount,
+    method: null,
+    momoTxnLast4: "",
+    staffId: ctx.actor,
+    note: `Order ${order.dayCode}`,
+    createdAt: now.toISOString(),
+  });
+  const checkLimit = (c: Customer, add: number) => {
+    const bal = balanceOf(c.id);
+    if (bal + add > c.creditLimitPesewas && !ownerApproves(order.businessId, ctx, input.ownerPin)) {
+      throw new OrderError("owner_pin_required", `This takes ${c.name} over their credit limit of GH₵ ${(c.creditLimitPesewas / 100).toFixed(0)}. Owner's PIN needed.`, {
+        balance: bal,
+        limit: c.creditLimitPesewas,
+      });
+    }
+  };
+
+  if (method === "credit") {
+    customer = resolveCustomer(order, input, now);
+    checkLimit(customer, total);
+    owed = total;
+    credit.push(entry("credit_sale", total));
+  } else {
+    const raw = input.amountReceivedPesewas ?? total;
+    received = Math.min(total, Math.max(0, Math.trunc(Number(raw) || 0)));
+    const diff = total - received;
+    txn = (input.momoTxnLast4 ?? "").replace(/\D/g, "");
+    if (method === "momo_manual" && received > 0 && !/^\d{4}$/.test(txn)) {
+      throw new OrderError("txn_required", "Enter the last 4 digits of the MoMo transaction ID from your SMS.");
+    }
+    if (diff > 0) {
+      if (input.shortfall === "waive") {
+        waiveReason = (input.waiveReason ?? "").trim();
+        if (!waiveReason) throw new OrderError("reason_required", "Pick a reason for the waiver.");
+        if (diff > b.staffWaiveLimitPesewas && !ownerApproves(order.businessId, ctx, input.ownerPin)) {
+          throw new OrderError("owner_pin_required", `Waivers over GH₵ ${(b.staffWaiveLimitPesewas / 100).toFixed(0)} need the owner's PIN.`);
+        }
+        waived = diff;
+      } else if (input.shortfall === "owe") {
+        customer = resolveCustomer(order, input, now);
+        checkLimit(customer, diff);
+        owed = diff;
+        credit.push(entry("short_payment", diff));
+      } else {
+        throw new OrderError("shortfall_choice", "Less than the total: waive the difference or put it on the customer's balance.");
+      }
+    }
+  }
+
+  let next: Order = {
+    ...order,
+    paymentStatus: "paid",
+    paymentMethod: method,
+    momoTxnLast4: method === "momo_manual" ? txn : "",
+    paidAt: now.toISOString(),
+    amountReceivedPesewas: received,
+    waivedPesewas: waived,
+    waiveReason,
+    owedPesewas: owed,
+    customerId: customer?.id ?? order.customerId,
+    customerName: order.customerName || customer?.name || "",
+  };
+  const events: OrderEvent[] = [
+    {
+      id: uuid(),
+      businessId: order.businessId,
+      orderId: order.id,
+      actor: ctx.actor,
+      fromStatus: order.status,
+      toStatus: order.status,
+      at: next.paidAt!,
+      meta: {
+        kind: "payment",
+        from: order.paymentStatus,
+        to: "paid",
+        method,
+        received,
+        ...(waived ? { waived, waiveReason } : {}),
+        ...(owed ? { owed, customerId: customer?.id } : {}),
+        ...(input.ownerPin ? { ownerApproved: true } : {}),
+      },
+    },
+  ];
+  if (next.status === "awaiting_payment") {
+    const t = applyTransition(next, "queued", { actor: ctx.actor, now });
+    next = t.order;
+    events.push(t.event);
+  }
+  return { order: next, events, credit };
+}
+
+function findOrder(businessId: string, orderId: string): Order {
+  const o = db().orders.find((x) => x.id === orderId && x.businessId === businessId);
+  if (!o) throw new OrderError("not_found", "Order not found.");
+  return o;
+}
+
+function replaceOrder(next: Order, events: OrderEvent[], credit: CreditEntry[] = []) {
+  const s = db();
+  s.orders[s.orders.findIndex((o) => o.id === next.id)] = next;
+  s.events.push(...events);
+  s.credit.push(...credit);
+  save();
+}
+
+export function confirmPayment(businessId: string, orderId: string, input: ConfirmPaymentInput, ctx: ActorCtx, now = new Date()): Order {
+  const r = paymentPatch(findOrder(businessId, orderId), input, ctx, now);
+  replaceOrder(r.order, r.events, r.credit);
+  return r.order;
+}
+
+/** The one entry point for vendor status changes. */
+export function transitionOrder(
+  businessId: string,
+  orderId: string,
+  to: OrderStatus,
+  actor: Actor,
+  opts: { reason?: string; refundMethod?: PaymentMethod } = {},
+  now = new Date(),
+): Order {
+  if (to === "collected") throw new OrderError("use_collect", "Hand over through the pickup check.");
+  const order = findOrder(businessId, orderId);
+  const t = applyTransition(order, to, { actor, now, reason: opts.reason });
+  let next = t.order;
+  if (to === "cancelled" && order.paymentStatus === "paid") {
+    const refund: Refund = {
+      id: uuid(),
+      businessId,
+      orderId,
+      amountPesewas: order.amountReceivedPesewas ?? order.totalPesewas,
+      method: opts.refundMethod ?? order.paymentMethod ?? "cash",
+      by: actor,
+      at: now.toISOString(),
+    };
+    db().refunds.push(refund);
+    next = { ...next, paymentStatus: "refunded" };
+    t.event.meta = { ...t.event.meta, refund };
+    // Anything put on a customer's balance for this order is written off.
+    if (order.owedPesewas > 0 && order.customerId) {
+      db().credit.push({
+        id: uuid(),
+        businessId,
+        customerId: order.customerId,
+        orderId,
+        type: "write_off",
+        amountPesewas: -order.owedPesewas,
+        method: null,
+        momoTxnLast4: "",
+        staffId: actor,
+        note: `Order ${order.dayCode} cancelled`,
+        createdAt: now.toISOString(),
+      });
+    }
+  }
+  replaceOrder(next, [t.event]);
+  return next;
+}
+
+/** Bulk "Start all" for rush hour. Each order still gets its own event. */
+export function startOrders(businessId: string, ids: string[], actor: Actor, now = new Date()): Order[] {
+  return ids.map((id) => transitionOrder(businessId, id, "preparing", actor, {}, now));
+}
+
+export function expireStale(now = new Date()) {
+  const s = db();
+  let changed = false;
+  for (const o of s.orders) {
+    if (o.status === "awaiting_payment" && o.paymentStatus !== "paid" && now.getTime() - Date.parse(o.createdAt) >= UNPAID_EXPIRY_MS) {
+      const t = applyTransition(o, "expired", { actor: "system", now });
+      Object.assign(o, t.order);
+      s.events.push(t.event);
+      changed = true;
+    }
+  }
+  if (changed) save();
+}
+
+// ---- Pickup verification (spec section 5 & journey F) --------------------
+
+export type PickupProof = { token: string } | { check: string };
+
+export interface PickupCheck {
+  order: Order;
+  /** What the vendor must ask for when there's no receipt token. */
+  needs: "none" | "last4" | "name" | "slip";
+}
+
+export function checkKind(o: Pick<Order, "source" | "phoneLast4" | "customerName">): PickupCheck["needs"] {
+  if (o.source === "phone" || (o.source === "qr" && o.phoneLast4)) return "last4";
+  if (o.customerName) return "name";
+  return "slip";
+}
+
+export function findByToken(businessId: string, orderId: string, token: string): PickupCheck {
+  const o = db().orders.find((x) => x.id === orderId);
+  if (!o || o.businessId !== businessId || !safeEqual(o.receiptToken, token)) {
+    throw new OrderError("bad_receipt", "This receipt isn't valid for this stand.");
+  }
+  return { order: o, needs: "none" };
+}
+
+export function findByCode(businessId: string, code: string, now = new Date()): PickupCheck {
+  const b = mustBusiness(businessId);
+  const today = serviceDateFor(now, b.timezone);
+  const c = code.trim().toUpperCase().replace(/[^A-Z0-9-]/g, "");
+  // Either today's pickup code (A042) or the permanent reference (SHW-261214-A042-7KQ).
+  const o = REFERENCE_RE.test(c)
+    ? db().orders.find((x) => x.businessId === businessId && x.reference === c)
+    : db().orders.find((x) => x.businessId === businessId && x.serviceDate === today && x.dayCode === c);
+  if (!o) throw new OrderError("not_found", REFERENCE_RE.test(c) ? `No order with reference ${c}.` : `No order ${c} today.`);
+  return { order: o, needs: checkKind(o) };
+}
+
+function norm(s: string) {
+  return s.trim().toLowerCase().replace(/\s+/g, " ");
+}
+
+/** Hand over. Re-verifies the proof on the server: the code alone never releases food. */
+export function collectOrder(businessId: string, orderId: string, proof: PickupProof, actor: Actor, now = new Date()): Order {
+  const order = findOrder(businessId, orderId);
+  let method: string;
+  if ("token" in proof) {
+    if (!safeEqual(order.receiptToken, proof.token)) throw new OrderError("bad_receipt", "Receipt doesn't match.");
+    method = "receipt_qr";
+  } else {
+    const needs = checkKind(order);
+    const given = proof.check ?? "";
+    const ok =
+      needs === "last4"
+        ? given.replace(/\D/g, "") === order.phoneLast4
+        : needs === "name"
+          ? norm(given) === norm(order.customerName)
+          : given === "slip";
+    if (!ok) throw new OrderError("check_failed", needs === "last4" ? "Last 4 digits don't match." : "Name doesn't match.");
+    method = needs;
+  }
+  const t = applyTransition(order, "collected", { actor, now }, { verifiedBy: method });
+  replaceOrder(t.order, [t.event]);
+  return t.order;
+}
+
+// ---- Reads ----------------------------------------------------------------
+
+export function getReceipt(orderId: string, token: string, now = new Date()): ReceiptView | null {
+  expireStale(now);
+  const o = db().orders.find((x) => x.id === orderId);
+  if (!o || !safeEqual(o.receiptToken, token)) return null;
+  const b = mustBusiness(o.businessId);
+  return {
+    id: o.id,
+    dayCode: o.dayCode,
+    reference: o.reference,
+    status: o.status,
+    paymentStatus: o.paymentStatus,
+    paymentMethod: o.paymentMethod,
+    subtotalPesewas: o.totalPesewas - o.onlineFeePesewas,
+    onlineFeePesewas: o.onlineFeePesewas,
+    totalPesewas: o.totalPesewas,
+    momoTxnLast4: o.momoTxnLast4,
+    momoPayerMasked: o.momoPayerNumber ? `${o.momoPayerNumber.slice(0, 3)}•••••${o.momoPayerNumber.slice(-4)}` : "",
+    pickupAt: o.pickupAt,
+    pickupNote: o.pickupNote,
+    customerName: o.customerName,
+    createdAt: o.createdAt,
+    paidAt: o.paidAt,
+    readyAt: o.readyAt,
+    collectedAt: o.collectedAt,
+    expiresAt: o.status === "awaiting_payment" ? new Date(Date.parse(o.createdAt) + UNPAID_EXPIRY_MS).toISOString() : null,
+    items: o.items,
+    business: toPublicBusiness(b),
+  };
+}
+
+export function getQueue(businessId: string, now = new Date()): Order[] {
+  expireStale(now);
+  const b = mustBusiness(businessId);
+  const today = serviceDateFor(now, b.timezone);
+  return db().orders.filter(
+    (o) => o.businessId === businessId && (!TERMINAL.includes(o.status) || (o.serviceDate === today && o.status === "collected")),
+  );
+}
+
+// ---- Today / Close day (journey G) ----------------------------------------
+
+export function getToday(businessId: string, now = new Date()) {
+  expireStale(now);
+  const s = db();
+  const b = mustBusiness(businessId);
+  const today = serviceDateFor(now, b.timezone);
+  const isToday = (iso: string) => serviceDateFor(new Date(iso), b.timezone) === today;
+  const orders = s.orders.filter((o) => o.businessId === b.id && o.serviceDate === today);
+  const paid = orders.filter((o) => o.paymentStatus === "paid");
+  const sum = (xs: number[]) => xs.reduce((t, x) => t + x, 0);
+  const byMethod = (m: PaymentMethod) => sum(paid.filter((o) => o.paymentMethod === m).map((o) => (m === "online" ? o.totalPesewas : o.amountReceivedPesewas ?? 0)));
+  const credit = s.credit.filter((e) => e.businessId === b.id && isToday(e.createdAt));
+  const repaid = credit.filter((e) => e.type === "repayment");
+  const repaidCash = -sum(repaid.filter((e) => e.method === "cash").map((e) => e.amountPesewas));
+  const repaidMomo = -sum(repaid.filter((e) => e.method === "momo").map((e) => e.amountPesewas));
+  const refunds = s.refunds.filter((r) => r.businessId === b.id && isToday(r.at));
+  const cashRefunds = sum(refunds.filter((r) => r.method === "cash").map((r) => r.amountPesewas));
+  const counts = new Map<string, number>();
+  for (const o of orders.filter((x) => x.paymentStatus === "paid")) for (const i of o.items) counts.set(i.itemName, (counts.get(i.itemName) ?? 0) + i.qty);
+
+  const cash = byMethod("cash");
+  const momo = byMethod("momo_manual");
+  const online = byMethod("online");
+  return {
+    date: today,
+    isOpen: b.isOpen,
+    qrOrdersPaused: b.qrOrdersPaused,
+    orders: orders.filter((o) => o.status !== "expired").length,
+    inQueue: orders.filter((o) => !TERMINAL.includes(o.status)).length,
+    awaitingPayment: orders.filter((o) => o.status === "awaiting_payment").length,
+    ready: orders.filter((o) => o.status === "ready").length,
+    collected: orders.filter((o) => o.status === "collected").length,
+    cancelled: orders.filter((o) => o.status === "cancelled").length,
+    sales: cash + momo + online,
+    cash,
+    momo,
+    online,
+    waived: sum(paid.map((o) => o.waivedPesewas)),
+    creditGiven: sum(credit.filter((e) => e.type === "credit_sale" || e.type === "short_payment").map((e) => e.amountPesewas)),
+    creditRepaid: repaidCash + repaidMomo,
+    repaidCash,
+    repaidMomo,
+    refunds: sum(refunds.map((r) => r.amountPesewas)),
+    expectedCash: cash + repaidCash - cashRefunds,
+    expectedMomo: momo + repaidMomo,
+    topItems: [...counts.entries()].sort((a, z) => z[1] - a[1]).slice(0, 4).map(([name, qty]) => ({ name, qty })),
+    totalOwed: listCustomers(b.id).totalOwed,
+    closed: s.dayCloses.find((d) => d.businessId === b.id && d.serviceDate === today) ?? null,
+  };
+}
+
+export function closeDay(businessId: string, countedCash: number, note: string, ctx: ActorCtx, now = new Date()): DayClose {
+  if (ctx.role !== "owner") throw new OrderError("owner_only", "Only the owner can close the day.");
+  const t = getToday(businessId, now);
+  if (t.closed) throw new OrderError("already_closed", "Today is already closed.");
+  const counted = Math.trunc(countedCash);
+  if (!(counted >= 0)) throw new OrderError("bad_amount", "Enter the cash you counted.");
+  if (counted !== t.expectedCash && !note.trim()) throw new OrderError("note_required", "Cash doesn't match. Add a short note about the difference.");
+  const close: DayClose = {
+    businessId,
+    serviceDate: t.date,
+    expectedCash: t.expectedCash,
+    countedCash: counted,
+    expectedMomo: t.expectedMomo,
+    expectedOnline: t.online,
+    totalWaived: t.waived,
+    totalOwed: t.creditGiven,
+    creditRepaid: t.creditRepaid,
+    note: note.trim().slice(0, 200),
+    closedBy: ctx.actor,
+    closedAt: now.toISOString(),
+  };
+  db().dayCloses.push(close);
+  const b = mustBusiness(businessId);
+  b.isOpen = false;
+  save();
+  return close;
+}
+
+// ---- Menu management (owner) ---------------------------------------------
+
+export interface MenuItemInput {
+  name: string;
+  category: string;
+  description: string;
+  imageUrl?: string;
+  tint?: MenuItem["tint"];
+  isFeatured?: boolean;
+  /** Sizes and prices; ids keep existing variants so old orders stay linked. */
+  variants: { id?: string; label: string; pricePesewas: number }[];
+}
+
+const TINTS: MenuItem["tint"][] = ["peach", "lavender", "lime", "butter", "mint", "sky"];
+
+function cleanItem(input: MenuItemInput) {
+  const name = input.name?.trim().slice(0, 40);
+  if (!name) throw new OrderError("name_required", "Give the item a name.");
+  const category = (input.category?.trim() || "Shawarma").slice(0, 24);
+  if (!Array.isArray(input.variants) || !input.variants.length) throw new OrderError("price_required", "Add at least one size with a price.");
+  if (input.variants.length > 5) throw new OrderError("too_many", "Up to 5 sizes.");
+  const variants = input.variants.map((v) => {
+    const label = (v.label?.trim() || "Regular").slice(0, 16);
+    const p = Math.round(Number(v.pricePesewas));
+    if (!(p > 0 && p <= 100_000)) throw new OrderError("bad_price", `Enter a price for ${label}.`);
+    return { id: v.id, label, pricePesewas: p };
+  });
+  const img = input.imageUrl?.trim() ?? "";
+  if (img && !/^(\/images\/|\/media\/|https:\/\/)/.test(img)) throw new OrderError("bad_image", "Use one of the photos or upload one.");
+  return { name, category, description: (input.description ?? "").trim().slice(0, 120), imageUrl: img || undefined, variants };
+}
+
+function artFor(category: string, name: string) {
+  const n = name.toLowerCase();
+  if (category === "Drinks") return n.includes("sobolo") ? "sobolo" : "cola";
+  if (category === "Fries") return n.includes("loaded") ? "fries-loaded" : "fries";
+  return n.includes("beef") ? "shawarma-beef" : n.includes("mix") ? "shawarma-mixed" : "shawarma-chicken";
+}
+
+export function addMenuItem(businessId: string, input: MenuItemInput, ctx: ActorCtx) {
+  if (ctx.role !== "owner") throw new OrderError("owner_only", "Only the owner can change the menu.");
+  const s = db();
+  const c = cleanItem(input);
+  const mine = s.menuItems.filter((m) => m.businessId === businessId);
+  const id = uuid();
+  const item: MenuItem = {
+    id,
+    businessId,
+    name: c.name,
+    category: c.category,
+    description: c.description,
+    emoji: c.category === "Drinks" ? "🥤" : c.category === "Fries" ? "🍟" : "🌯",
+    art: artFor(c.category, c.name),
+    imageUrl: c.imageUrl,
+    tint: input.tint && TINTS.includes(input.tint) ? input.tint : TINTS[mine.length % TINTS.length],
+    isAvailable: true,
+    isFeatured: !!input.isFeatured,
+    sortOrder: Math.max(0, ...mine.map((m) => m.sortOrder)) + 1,
+  };
+  s.menuItems.push(item);
+  c.variants.forEach((v) => s.variants.push({ id: uuid(), menuItemId: id, label: v.label, pricePesewas: v.pricePesewas }));
+  save();
+  return item;
+}
+
+export function updateMenuItem(businessId: string, itemId: string, input: MenuItemInput, ctx: ActorCtx) {
+  if (ctx.role !== "owner") throw new OrderError("owner_only", "Only the owner can change the menu.");
+  const s = db();
+  const item = s.menuItems.find((m) => m.id === itemId && m.businessId === businessId);
+  if (!item) throw new OrderError("not_found", "Item not found.");
+  const c = cleanItem(input);
+  Object.assign(item, {
+    name: c.name,
+    category: c.category,
+    description: c.description,
+    imageUrl: c.imageUrl,
+    isFeatured: input.isFeatured ?? item.isFeatured,
+    tint: input.tint && TINTS.includes(input.tint) ? input.tint : item.tint,
+  });
+  // Old variant rows are never deleted (old orders point at them); dropped
+  // sizes are detached from the item instead.
+  const keep = new Set<string>();
+  for (const v of c.variants) {
+    const existing = v.id ? s.variants.find((x) => x.id === v.id && x.menuItemId === item.id) : undefined;
+    if (existing) {
+      existing.label = v.label;
+      existing.pricePesewas = v.pricePesewas;
+      keep.add(existing.id);
+    } else {
+      const nv = { id: uuid(), menuItemId: item.id, label: v.label, pricePesewas: v.pricePesewas };
+      s.variants.push(nv);
+      keep.add(nv.id);
+    }
+  }
+  for (const v of s.variants) if (v.menuItemId === item.id && !keep.has(v.id)) v.menuItemId = `retired:${item.id}`;
+  save();
+  return item;
+}
+
+/** Hide an item from the menu for good (kept in the data for old orders). */
+export function archiveMenuItem(businessId: string, itemId: string, ctx: ActorCtx) {
+  if (ctx.role !== "owner") throw new OrderError("owner_only", "Only the owner can change the menu.");
+  const s = db();
+  const item = s.menuItems.find((m) => m.id === itemId && m.businessId === businessId);
+  if (!item) throw new OrderError("not_found", "Item not found.");
+  item.businessId = `archived:${businessId}`;
+  save();
+  return item;
+}
+
+export function moveMenuItem(businessId: string, itemId: string, dir: -1 | 1, ctx: ActorCtx) {
+  if (ctx.role !== "owner") throw new OrderError("owner_only", "Only the owner can change the menu.");
+  const list = db().menuItems.filter((m) => m.businessId === businessId).sort((a, z) => a.sortOrder - z.sortOrder);
+  const i = list.findIndex((m) => m.id === itemId);
+  const j = i + dir;
+  if (i < 0 || j < 0 || j >= list.length) return;
+  [list[i].sortOrder, list[j].sortOrder] = [list[j].sortOrder, list[i].sortOrder];
+  save();
+}
+
+export function setModifiers(businessId: string, chips: { id?: string; label: string; priceDeltaPesewas: number; group: Modifier["group"] }[], ctx: ActorCtx) {
+  if (ctx.role !== "owner") throw new OrderError("owner_only", "Only the owner can change the menu.");
+  if (chips.length > 8) throw new OrderError("too_many", "Keep it to 8 chips or fewer.");
+  const s = db();
+  const groups: Modifier["group"][] = ["pepper", "sauce", "extra", "prep"];
+  const next: Modifier[] = chips.map((c, i) => {
+    const label = c.label?.trim().slice(0, 24);
+    if (!label) throw new OrderError("name_required", "Every chip needs a label.");
+    const old = c.id ? s.modifiers.find((m) => m.id === c.id && m.businessId === businessId) : undefined;
+    return {
+      id: old?.id ?? uuid(),
+      businessId,
+      label,
+      priceDeltaPesewas: Math.max(0, Math.min(10_000, Math.round(Number(c.priceDeltaPesewas) || 0))),
+      group: groups.includes(c.group) ? c.group : "extra",
+      sortOrder: i,
+    };
+  });
+  // Removed chips are kept (old orders snapshot labels anyway) but detached.
+  for (const m of s.modifiers) if (m.businessId === businessId && !next.some((n) => n.id === m.id)) m.businessId = `retired:${businessId}`;
+  s.modifiers = [...s.modifiers.filter((m) => m.businessId !== businessId), ...next];
+  save();
+  return next;
+}
+
+export function listPhotos(): string[] {
+  const dir = path.join(process.cwd(), "public", "images", "menu");
+  const up = path.join(process.cwd(), ".data", "uploads");
+  const a = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => /\.(jpe?g|png|webp)$/i.test(f)).map((f) => `/images/menu/${f}`) : [];
+  const b = fs.existsSync(up) ? fs.readdirSync(up).filter((f) => /\.(jpe?g|png|webp)$/i.test(f)).map((f) => `/media/${f}`) : [];
+  return [...a, ...b];
+}
+
+export function saveUpload(bytes: Uint8Array, type: string): string {
+  const ext = type === "image/png" ? "png" : type === "image/webp" ? "webp" : type === "image/jpeg" ? "jpg" : null;
+  if (!ext) throw new OrderError("bad_image", "Use a JPG, PNG or WebP photo.");
+  if (bytes.byteLength > 3 * 1024 * 1024) throw new OrderError("too_big", "Photo is over 3 MB. Pick a smaller one.");
+  const dir = path.join(process.cwd(), ".data", "uploads");
+  fs.mkdirSync(dir, { recursive: true });
+  const name = `${randomBytes(8).toString("hex")}.${ext}`;
+  fs.writeFileSync(path.join(dir, name), bytes);
+  return `/media/${name}`;
+}
+
+/** Owner view of the menu: every item, including sold-out ones. */
+export function getAdminMenu(businessId: string) {
+  const s = db();
+  const items = s.menuItems
+    .filter((m) => m.businessId === businessId)
+    .sort((a, z) => a.sortOrder - z.sortOrder)
+    .map((m) => ({ ...m, variants: s.variants.filter((v) => v.menuItemId === m.id) }));
+  return { items, modifiers: s.modifiers.filter((m) => m.businessId === businessId).sort((a, z) => a.sortOrder - z.sortOrder), photos: listPhotos() };
+}
