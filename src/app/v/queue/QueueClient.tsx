@@ -286,7 +286,7 @@ export function QueueClient({ initial }: { initial: VendorOrder[] }) {
                           <Icon name="phone" size={20} />
                         </a>
                       )}
-                      <button className="more" onClick={() => setCancel(o)} aria-label={`Cancel ${o.dayCode}`}>
+                      <button className="more" onClick={() => setCancel(o)} aria-label={`Can't make ${o.dayCode}`} title="Can't make / cancel">
                         <Icon name="close" size={20} />
                       </button>
                     </div>
@@ -316,7 +316,7 @@ export function QueueClient({ initial }: { initial: VendorOrder[] }) {
           onDone={(o) => {
             upsert(o);
             setCancel(null);
-            toast({ text: `${o.dayCode} cancelled` });
+            toast({ text: o.status === "cancelled" ? `${o.dayCode} cancelled` : `${o.dayCode} changed` });
           }}
         />
       )}

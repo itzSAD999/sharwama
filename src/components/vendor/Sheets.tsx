@@ -340,7 +340,93 @@ export function PaySheet({ order, onClose, onDone }: { order: VendorOrder; onClo
 
 const CANCEL_REASONS = ["Sold out", "Customer changed mind", "Duplicate order", "Customer didn't come", "Other"];
 
+type MenuForSwap = { items: { id: string; name: string; isAvailable: boolean; category: string; variants: { id: string; label: string; pricePesewas: number }[] }[] };
+
+/** "Can't make" (spec exception 3): swap an item, or cancel the order. */
 export function CancelSheet({ order, onClose, onDone }: { order: VendorOrder; onClose: () => void; onDone: (o: VendorOrder) => void }) {
+  const canSwap = ["awaiting_payment", "queued", "preparing", "ready"].includes(order.status);
+  const [mode, setMode] = useState<"swap" | "cancel">(canSwap ? "swap" : "cancel");
+  if (mode === "swap") return <SwapSheet order={order} onClose={onClose} onDone={onDone} onCancelInstead={() => setMode("cancel")} />;
+  return <CancelOnly order={order} onClose={onClose} onDone={onDone} onBack={canSwap ? () => setMode("swap") : undefined} />;
+}
+
+function SwapSheet({ order, onClose, onDone, onCancelInstead }: { order: VendorOrder; onClose: () => void; onDone: (o: VendorOrder) => void; onCancelInstead: () => void }) {
+  const [menu, setMenu] = useState<MenuForSwap | null>(null);
+  const [lineId, setLineId] = useState(order.items.length === 1 ? order.items[0].id : "");
+  const [variantId, setVariantId] = useState("");
+  const { busy, err, run } = useBusy();
+  useEffect(() => {
+    api<MenuForSwap>("/api/vendor/menu").then(setMenu).catch(() => setMenu({ items: [] }));
+  }, []);
+  const line = order.items.find((i) => i.id === lineId);
+  const extras = line ? line.modifiers.reduce((t, m) => t + m.priceDeltaPesewas, 0) : 0;
+  const options = (menu?.items ?? []).filter((it) => it.isAvailable).flatMap((it) => it.variants.map((v) => ({ it, v, unit: v.pricePesewas + (it.category === "Drinks" ? 0 : extras) })));
+  const pick = options.find((o) => o.v.id === variantId);
+  const diff = line && pick ? (line.unitPricePesewas - pick.unit) * line.qty : 0;
+  return (
+    <VSheet
+      title={`Can't make ${order.dayCode}?`}
+      onClose={onClose}
+      foot={
+        <button
+          className="btn btn-lime btn-block btn-lg"
+          disabled={!line || !pick || busy}
+          onClick={async () => {
+            const o = await run(() => api<VendorOrder>(`/api/vendor/orders/${order.id}/swap`, { orderItemId: lineId, variantId }));
+            if (o) onDone(o);
+          }}
+        >
+          {busy ? <span className="spin" /> : pick ? `Swap to ${pick.v.label === "Regular" ? "" : pick.v.label + " "}${pick.it.name}` : "Swap"}
+        </button>
+      }
+    >
+      <p className="muted">Call or tell the customer, then swap it for something you have. Same price or cheaper.</p>
+      {order.items.length > 1 && (
+        <>
+          <p className="label">Which item?</p>
+          <div className="chips">
+            {order.items.map((i) => (
+              <button key={i.id} className={`chip ${lineId === i.id ? "on" : ""}`} onClick={() => { setLineId(i.id); setVariantId(""); }}>
+                {i.qty}× {i.variantLabel === "Regular" ? "" : i.variantLabel + " "}{i.itemName}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      {line && (
+        <>
+          <p className="label">Swap for</p>
+          {!menu ? (
+            <p className="muted"><span className="spin" /> Loading the menu…</p>
+          ) : (
+            <div className="swaplist">
+              {options.filter((o) => o.v.id !== line.variantId).map((o) => {
+                const dearer = o.unit > line.unitPricePesewas;
+                return (
+                  <button key={o.v.id} className={`swapopt ${variantId === o.v.id ? "on" : ""}`} disabled={dearer} onClick={() => setVariantId(o.v.id)}>
+                    <span>{o.v.label === "Regular" ? "" : o.v.label + " "}{o.it.name}</span>
+                    <small>{dearer ? "costs more" : o.unit === line.unitPricePesewas ? "same price" : `${cedis((line.unitPricePesewas - o.unit) * line.qty)} less`}</small>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </>
+      )}
+      {pick && diff > 0 && (
+        <p className="note-box" style={{ marginTop: 12 }}>
+          {order.paymentStatus === "paid" ? `Give back ${cedis(diff)}. A refund record is saved.` : `The new total is ${cedis(order.totalPesewas - diff)}.`}
+        </p>
+      )}
+      {err && <p className="err" style={{ marginTop: 12 }}>{err}</p>}
+      <button className="link" style={{ marginTop: 16, color: "#ff8a8d" }} onClick={onCancelInstead}>
+        Cancel the whole order instead
+      </button>
+    </VSheet>
+  );
+}
+
+function CancelOnly({ order, onClose, onDone, onBack }: { order: VendorOrder; onClose: () => void; onDone: (o: VendorOrder) => void; onBack?: () => void }) {
   const [reason, setReason] = useState("");
   const { busy, err, run } = useBusy();
   return (
@@ -360,6 +446,11 @@ export function CancelSheet({ order, onClose, onDone }: { order: VendorOrder; on
         </button>
       }
     >
+      {onBack && (
+        <button className="link" style={{ marginBottom: 8 }} onClick={onBack}>
+          ← Swap an item instead
+        </button>
+      )}
       <p className="muted">Nothing is deleted. The reason is saved in the order history.</p>
       {order.paymentStatus === "paid" && (
         <p className="note-box" style={{ marginTop: 12 }}>

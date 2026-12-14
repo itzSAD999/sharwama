@@ -1158,3 +1158,9 @@ textarea.field { padding: 14px 18px; min-height: 88px; resize: vertical; }
   .openpill .short, .openpill .long { display: none !important; }
   .openpill { font-size: 0; }
 }
+.swaplist { display: grid; gap: 6px; max-height: 320px; overflow: auto; }
+.swapopt { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 52px; padding: 0 16px; border-radius: 14px; background: var(--d2); color: #fff; font-weight: 700; text-align: left; }
+.swapopt small { color: var(--d-muted); font-size: 13px; font-weight: 600; }
+.swapopt.on { background: #fff; color: var(--ink); }
+.swapopt.on small { color: var(--ink-2); }
+.swapopt:disabled { opacity: .4; }

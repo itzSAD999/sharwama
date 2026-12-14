@@ -139,12 +139,19 @@ export function getMenu(slug: string): MenuSnapshot | null {
   return { business: toPublicBusiness(b), items, modifiers };
 }
 
-export function setItemAvailable(businessId: string, itemId: string, isAvailable: boolean): MenuItem {
+export function setItemAvailable(businessId: string, itemId: string, isAvailable: boolean): MenuItem & { affected: { id: string; dayCode: string }[] } {
   const m = db().menuItems.find((x) => x.id === itemId && x.businessId === businessId);
   if (!m) throw new OrderError("not_found", "Item not found.");
   m.isAvailable = isAvailable;
   save();
-  return m;
+  // Spec §9: orders already placed with this item need a call / swap / cancel.
+  const names = new Set([m.name]);
+  const affected = isAvailable
+    ? []
+    : db()
+        .orders.filter((o) => o.businessId === businessId && ["awaiting_payment", "queued", "preparing"].includes(o.status) && o.items.some((i) => names.has(i.itemName)))
+        .map((o) => ({ id: o.id, dayCode: o.dayCode }));
+  return { ...m, affected };
 }
 
 export function updateBusinessFlags(businessId: string, ctx: ActorCtx, flags: { isOpen?: boolean; qrOrdersPaused?: boolean }): Business {
@@ -692,6 +699,38 @@ export function transitionOrder(
     }
   }
   replaceOrder(next, [t.event]);
+  return next;
+}
+
+/**
+ * "Can't make" (spec exception 3): swap one line of an open order for another item.
+ * Same price or cheaper only; when the order is paid, the difference gets a refund record.
+ * Dearer swaps are refused: cancel and re-order instead, so money always matches.
+ */
+export function swapOrderItem(businessId: string, orderId: string, orderItemId: string, variantId: string, actor: Actor, now = new Date()): Order {
+  const s = db();
+  const order = findOrder(businessId, orderId);
+  if (!["awaiting_payment", "queued", "preparing", "ready"].includes(order.status)) throw new OrderError("bad_state", "This order can't be changed any more.");
+  const line = order.items.find((i) => i.id === orderItemId);
+  if (!line) throw new OrderError("not_found", "That item isn't on this order.");
+  const variant = s.variants.find((v) => v.id === variantId);
+  const item = variant && s.menuItems.find((m) => m.id === variant.menuItemId && m.businessId === businessId);
+  if (!variant || !item) throw new OrderError("not_found", "Pick something from the menu.");
+  if (!item.isAvailable) throw new OrderError("sold_out", `${item.name} is sold out too.`);
+  const mods = item.category === "Drinks" ? [] : line.modifiers.filter((m) => s.modifiers.some((x) => x.id === m.id && x.businessId === businessId));
+  const unit = variant.pricePesewas + mods.reduce((t, m) => t + m.priceDeltaPesewas, 0);
+  if (unit > line.unitPricePesewas) throw new OrderError("costs_more", "That costs more. Cancel this order and record a new one instead.");
+  const diff = (line.unitPricePesewas - unit) * line.qty;
+  const items = order.items.map((i) => (i.id === line.id ? { ...i, variantId: variant.id, itemName: item.name, variantLabel: variant.label, unitPricePesewas: unit, modifiers: mods } : i));
+  const next: Order = { ...order, items, totalPesewas: order.totalPesewas - diff };
+  const meta: Record<string, unknown> = { swap: { from: `${line.variantLabel} ${line.itemName}`, to: `${variant.label} ${item.name}`, qty: line.qty, diffPesewas: diff } };
+  if (diff > 0 && order.paymentStatus === "paid") {
+    const refund: Refund = { id: uuid(), businessId, orderId, amountPesewas: diff, method: order.paymentMethod ?? "cash", by: actor, at: now.toISOString() };
+    s.refunds.push(refund);
+    meta.refund = refund;
+  }
+  const event = { id: uuid(), businessId, orderId, actor, fromStatus: order.status, toStatus: order.status, at: now.toISOString(), meta };
+  replaceOrder(next, [event]);
   return next;
 }
 

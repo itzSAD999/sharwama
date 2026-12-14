@@ -39,8 +39,16 @@ export function MenuAdminClient({ initial, business, owner }: { initial: AdminMe
   async function toggle(it: Item) {
     setMenu((m) => ({ ...m, items: m.items.map((x) => (x.id === it.id ? { ...x, isAvailable: !x.isAvailable } : x)) }));
     try {
-      await api(`/api/vendor/menu/${it.id}`, { isAvailable: !it.isAvailable }, "PATCH");
-      toast({ text: `${it.name} ${it.isAvailable ? "marked sold out" : "back on the menu"}`, tone: "ok" });
+      const r = await api<{ affected?: { id: string; dayCode: string }[] }>(`/api/vendor/menu/${it.id}`, { isAvailable: !it.isAvailable }, "PATCH");
+      const hit = r.affected ?? [];
+      if (hit.length)
+        toast({
+          text: `${it.name} sold out. ${hit.map((o) => o.dayCode).join(", ")} already ${hit.length === 1 ? "has" : "have"} it – call, swap or cancel.`,
+          tone: "err",
+          ms: 9000,
+          action: { label: "Open orders", run: () => (location.href = "/v/queue") },
+        });
+      else toast({ text: `${it.name} ${it.isAvailable ? "marked sold out" : "back on the menu"}`, tone: "ok" });
     } catch (e) {
       fail(e);
       void reload();
