@@ -1,10 +1,12 @@
 import { handle } from "@/lib/api";
 import { OrderError } from "@/lib/orders/machine";
+import { rateLimited } from "@/lib/rateLimit";
 import { createOrder, getBusinessBySlug, type CartLine } from "@/lib/store";
 
 // Customer QR checkout. Always creates an `awaiting_payment` order.
 export async function POST(req: Request) {
   return handle(async () => {
+    if (rateLimited(req, "orders", 12, 60_000)) throw new OrderError("rate_limited", "Too many orders from here. Wait a minute and try again.");
     const body = (await req.json()) as {
       slug: string;
       lines: CartLine[];

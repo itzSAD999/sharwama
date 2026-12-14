@@ -34,7 +34,8 @@ function order(p: Partial<Order> = {}): Order {
     customerName: "", customerPhone: "", phoneLast4: "", deviceId: "", status: "awaiting_payment",
     paymentMethod: null, paymentStatus: "unpaid", totalPesewas: 5000, receiptToken: "t", momoPayerNumber: "",
     momoTxnLast4: "", note: "", createdBy: "customer", createdAt: T0.toISOString(), paidAt: null, readyAt: null,
-    collectedAt: null, cancelReason: "", items: [], onlineFeePesewas: 0, reference: "SHW-261214-A001-ABC", pickupAt: null, ...p,
+    collectedAt: null, cancelReason: "", items: [], onlineFeePesewas: 0, reference: "SHW-261214-A001-ABC", pickupAt: null,
+    pickupNote: "", amountReceivedPesewas: null, waivedPesewas: 0, waiveReason: "", owedPesewas: 0, customerId: null, ...p,
   };
 }
 

@@ -20,7 +20,7 @@ export default function HowItWorks() {
           <p className="lede">Tap through a practice order on the phone below. Follow the hand. It takes about 30 seconds, and nothing is sent.</p>
         </section>
         <Walkthrough menu={menu} />
-        <SiteFooter name={menu.business.name} merchantId={menu.business.momoMerchantId} />
+        <SiteFooter b={menu.business} />
       </main>
     </>
   );

@@ -1,46 +1,136 @@
+"use client";
+
 import Link from "next/link";
+import { useEffect, useState } from "react";
+import type { PublicBusiness } from "@/lib/types";
+import { Icon } from "../Icon";
 import { Logo } from "../Logo";
 
-export function SiteHeader({ on }: { on?: "how" | "paying" | "visit" }) {
+type Page = "menu" | "how" | "paying" | "visit";
+
+const LINKS: { k: Page; href: string; label: string }[] = [
+  { k: "menu", href: "/", label: "Menu" },
+  { k: "how", href: "/how-it-works", label: "How it works" },
+  { k: "paying", href: "/paying", label: "Paying" },
+  { k: "visit", href: "/visit", label: "Visit us" },
+];
+
+/**
+ * The one header for every customer page: logo, page links (a drawer on phones),
+ * and whatever actions the page needs on the right (status, track, bag).
+ */
+export function SiteHeader({ on, children, onTour }: { on?: Page; children?: React.ReactNode; onTour?: () => void }) {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    document.body.style.overflow = open ? "hidden" : "";
+    return () => {
+      document.body.style.overflow = "";
+    };
+  }, [open]);
+
   return (
     <header className="appbar">
       <div className="appbar-in">
-        <Link href="/" aria-label="Sharwa Girls menu">
+        <Link href="/" aria-label="Sharwa Girls menu" className="appbar-logo">
           <Logo size={38} />
         </Link>
-        <span className="spacer" />
-        <nav aria-label="Pages">
-          <Link href="/how-it-works" className={on === "how" ? "on" : ""}>
-            How it works
-          </Link>
-          <Link href="/paying" className={on === "paying" ? "on" : ""}>
-            Paying
-          </Link>
-          <Link href="/visit" className={on === "visit" ? "on" : ""}>
-            Visit us
-          </Link>
+        <nav className="appnav" aria-label="Pages">
+          {LINKS.map((l) => (
+            <Link key={l.k} href={l.href} className={on === l.k ? "on" : ""} aria-current={on === l.k ? "page" : undefined}>
+              {l.label}
+            </Link>
+          ))}
         </nav>
-        <Link href="/" className="btn btn-sm">
-          Menu
-        </Link>
+        <span className="spacer" />
+        {children ?? (
+          <Link href="/" className="btn btn-sm">
+            Order now
+          </Link>
+        )}
+        <button className="iconbtn sm burger" onClick={() => setOpen(true)} aria-label="Open menu" aria-expanded={open}>
+          <Icon name="menu" size={20} />
+        </button>
       </div>
+
+      {open && (
+        <>
+          <div className="scrim drawer-scrim" onClick={() => setOpen(false)} />
+          <aside className="drawer" aria-label="Pages">
+            <div className="drawer-head">
+              <Logo size={36} />
+              <button className="iconbtn sm" onClick={() => setOpen(false)} aria-label="Close menu">
+                <Icon name="close" size={20} />
+              </button>
+            </div>
+            <nav>
+              {LINKS.map((l) => (
+                <Link key={l.k} href={l.href} className={on === l.k ? "on" : ""} onClick={() => setOpen(false)}>
+                  {l.label}
+                  <Icon name="next" size={18} />
+                </Link>
+              ))}
+            </nav>
+            {onTour && (
+              <button
+                className="btn btn-light btn-block"
+                onClick={() => {
+                  setOpen(false);
+                  onTour();
+                }}
+              >
+                <Icon name="help" size={18} /> Show me how to order
+              </button>
+            )}
+            <Link href="/v/login" className="drawer-staff" onClick={() => setOpen(false)}>
+              Staff login
+            </Link>
+          </aside>
+        </>
+      )}
     </header>
   );
 }
 
-export function SiteFooter({ name, merchantId }: { name: string; merchantId: string }) {
+/** Standard site footer: brand, page links, the stand's details, legal line. */
+export function SiteFooter({ b }: { b: PublicBusiness }) {
   return (
-    <footer className="site-foot">
-      <div>
-        <b style={{ color: "var(--ink)" }}>{name}</b> · MoMo merchant ID <b style={{ color: "var(--ink)" }}>{merchantId}</b>
+    <footer className="foot">
+      <div className="foot-in">
+        <div className="foot-brand">
+          <Logo size={44} dark />
+          <p>{b.tagline || "Hot shawarma, ordered ahead. Skip the queue."}</p>
+          <div className="foot-merchant">
+            <small>MoMo merchant ID</small>
+            <b>{b.momoMerchantId}</b>
+            <span>Check it matches the sign at the stand before you pay.</span>
+          </div>
+        </div>
+        <div className="foot-col">
+          <h4>Order</h4>
+          <Link href="/">Menu</Link>
+          <Link href="/?cart=1">Your order</Link>
+          <Link href="/how-it-works">How it works</Link>
+        </div>
+        <div className="foot-col">
+          <h4>Help</h4>
+          <Link href="/paying">Paying &amp; refunds</Link>
+          <Link href="/visit">Find the stand</Link>
+          <a href={`tel:${b.phone}`}>Call {b.phone}</a>
+        </div>
+        <div className="foot-col">
+          <h4>Opening hours</h4>
+          <span>{b.hours}</span>
+          <span>{b.location}</span>
+          <span className={`foot-open ${b.isOpen ? "" : "off"}`}>
+            <i /> {b.isOpen ? "Open now" : "Closed now"}
+          </span>
+        </div>
       </div>
-      <nav>
-        <Link href="/">Menu</Link>
-        <Link href="/how-it-works">How it works</Link>
-        <Link href="/paying">Paying</Link>
-        <Link href="/visit">Visit us</Link>
-        <Link href="/v/login">Staff</Link>
-      </nav>
+      <div className="foot-bottom">
+        <span>© {new Date().getFullYear()} {b.name}</span>
+        <span className="grow" />
+        <Link href="/v/login">Staff login</Link>
+      </div>
     </footer>
   );
 }

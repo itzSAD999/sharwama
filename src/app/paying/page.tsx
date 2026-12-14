@@ -90,7 +90,7 @@ export default function PayingPage() {
             Go to the menu
           </Link>
         </div>
-        <SiteFooter name={b.name} merchantId={b.momoMerchantId} />
+        <SiteFooter b={b} />
       </main>
     </>
   );

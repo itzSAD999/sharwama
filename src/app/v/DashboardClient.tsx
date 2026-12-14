@@ -20,6 +20,10 @@ export function DashboardClient({ me, initial, soldOut, items }: { me: Me; initi
   const [t, setT] = useState(initial);
   const [hello, setHello] = useState("Hello");
   const owner = me.role === "owner";
+  const [span, setSpan] = useState<"today" | "week">("today");
+  const [outAll, setOutAll] = useState(false);
+  const best = t.best[span];
+  const top = best[0]?.qty || 1;
 
   useEffect(() => {
     setHello(greet(Number(new Intl.DateTimeFormat("en-GB", { hour: "numeric", hour12: false, timeZone: "Africa/Accra" }).format(new Date()))));
@@ -138,6 +142,47 @@ export function DashboardClient({ me, initial, soldOut, items }: { me: Me; initi
         </div>
       </div>
 
+      <div className="section-h">
+        <h2>Best sellers</h2>
+        <div className="seg mini-seg" role="tablist" aria-label="Period">
+          <button className={span === "today" ? "on" : ""} onClick={() => setSpan("today")}>
+            Today
+          </button>
+          <button className={span === "week" ? "on" : ""} onClick={() => setSpan("week")}>
+            7 days
+          </button>
+        </div>
+      </div>
+      {best.length === 0 ? (
+        <div className="empty">No paid orders {span === "today" ? "yet today" : "in the last 7 days"}. Best sellers show up here.</div>
+      ) : (
+        <div className="best">
+          {best.map((r, n) => (
+            <Link className="best-row" key={r.name} href={r.itemId ? `/v/new?add=${r.itemId}` : "/v/new"} aria-label={`Record an order for ${r.name}`}>
+              <span className="rank">{n + 1}</span>
+              {r.imageUrl ? <img src={r.imageUrl} alt="" /> : <span className="ph" />}
+              <span className="grow">
+                <b>
+                  {r.name}
+                  {!r.isAvailable && r.itemId && <em className="soldtag">Sold out</em>}
+                </b>
+                <span className="bar">
+                  <i style={{ width: `${(r.qty / top) * 100}%` }} />
+                </span>
+                <small>
+                  {r.orders} {r.orders === 1 ? "order" : "orders"} · {cedis(r.revenue)}
+                </small>
+              </span>
+              <span className="qty">
+                {r.qty}
+                <small>sold</small>
+              </span>
+              <Icon name="plus" size={18} />
+            </Link>
+          ))}
+        </div>
+      )}
+
       <div className="section-h" id="manage">
         <h2>Manage</h2>
       </div>
@@ -192,6 +237,42 @@ export function DashboardClient({ me, initial, soldOut, items }: { me: Me; initi
               <b>QR orders {t.qrOrdersPaused ? "paused" : "on"}</b>
               <small>Only the owner can pause them.</small>
             </span>
+          </div>
+        )}
+        {owner && (
+          <div className="mrow">
+            <span className="ic t-peach">
+              <Icon name="logout" />
+            </span>
+            <span className="grow">
+              <b>Sign out all devices</b>
+              <small>{outAll ? "Every phone will need the PIN again, this one too." : "Lost or stolen phone? End every staff session."}</small>
+            </span>
+            {outAll ? (
+              <span className="row" style={{ gap: 6 }}>
+                <button
+                  className="btn btn-sm"
+                  style={{ background: "#e5484d", color: "#fff" }}
+                  onClick={async () => {
+                    try {
+                      await api("/api/vendor/sign-out-all", {});
+                      location.href = "/v/login";
+                    } catch (e) {
+                      toast({ text: e instanceof ApiError ? e.message : "Couldn't sign out.", tone: "err" });
+                    }
+                  }}
+                >
+                  Sign out all
+                </button>
+                <button className="btn btn-sm btn-light" onClick={() => setOutAll(false)}>
+                  Keep
+                </button>
+              </span>
+            ) : (
+              <button className="btn btn-sm btn-light" onClick={() => setOutAll(true)}>
+                Sign out all
+              </button>
+            )}
           </div>
         )}
       </div>

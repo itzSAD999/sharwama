@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "@/components/Icon";
-import { StatusBadge } from "@/components/Status";
+import { FilterBar, matches } from "@/components/vendor/Filters";
 import { useToast } from "@/components/Toast";
 import { CancelSheet, HandoverSheet, OrderItems, PaySheet } from "@/components/vendor/Sheets";
 import { ago, api, ApiError, timeHM } from "@/lib/client";
@@ -36,6 +36,9 @@ export function QueueClient({ initial }: { initial: VendorOrder[] }) {
   const [cancel, setCancel] = useState<VendorOrder | null>(null);
   const [hand, setHand] = useState<VendorOrder | null>(null);
   const [sound, setSound] = useState(true);
+  const [q, setQ] = useState("");
+  const [src, setSrc] = useState("all");
+  const [payF, setPayF] = useState("all");
   const seen = useRef(new Set(initial.map((o) => o.id)));
   // Status changes wait 5 s before they are sent, so Undo is real.
   const pending = useRef(new Map<string, { to: OrderStatus; from: OrderStatus; timer: number }>());
@@ -119,11 +122,22 @@ export function QueueClient({ initial }: { initial: VendorOrder[] }) {
     }
   }
 
+  const visible = useMemo(
+    () =>
+      orders.filter(
+        (o) =>
+          (src === "all" || o.source === src) &&
+          (payF === "all" || (payF === "unpaid" ? o.paymentStatus !== "paid" : o.paymentStatus === "paid" && (payF === "momo" ? o.paymentMethod === "momo_manual" : o.paymentMethod === payF))) &&
+          matches(q, o.dayCode, o.reference, o.customerName, o.phoneLast4, o.customerPhone, o.pickupNote, ...o.items.map((i) => i.itemName)),
+      ),
+    [orders, src, payF, q],
+  );
+
   const byCol = useMemo(() => {
     const m = new Map<OrderStatus, VendorOrder[]>();
-    for (const c of COLS) m.set(c.k, orders.filter((o) => o.status === c.k).sort((a, z) => sortKey(a).localeCompare(sortKey(z))));
+    for (const c of COLS) m.set(c.k, visible.filter((o) => o.status === c.k).sort((a, z) => sortKey(a).localeCompare(sortKey(z))));
     return m;
-  }, [orders]);
+  }, [visible]);
 
   // "4 Big, 2 Small" summary of what's on the grill.
   const makeNow = useMemo(() => {
@@ -154,6 +168,40 @@ export function QueueClient({ initial }: { initial: VendorOrder[] }) {
         </Link>
       </header>
 
+      <FilterBar
+        q={q}
+        setQ={setQ}
+        placeholder="Code, name, last 4 or item"
+        shown={visible.filter((o) => o.status !== "collected").length}
+        total={orders.filter((o) => o.status !== "collected").length}
+        groups={[
+          {
+            label: "Channel",
+            value: src,
+            set: setSrc,
+            options: [
+              { k: "all", label: "All channels" },
+              { k: "qr", label: "QR", n: orders.filter((o) => o.status !== "collected" && o.source === "qr").length },
+              { k: "phone", label: "Phone", n: orders.filter((o) => o.status !== "collected" && o.source === "phone").length },
+              { k: "walk_in", label: "Walk-in", n: orders.filter((o) => o.status !== "collected" && o.source === "walk_in").length },
+            ],
+          },
+          {
+            label: "Payment",
+            value: payF,
+            set: setPayF,
+            options: [
+              { k: "all", label: "Any payment" },
+              { k: "unpaid", label: "Not paid" },
+              { k: "cash", label: "Cash" },
+              { k: "momo", label: "MoMo" },
+              { k: "online", label: "Online" },
+              { k: "credit", label: "Credit" },
+            ],
+          },
+        ]}
+      />
+
       <div className="qtabs" role="tablist">
         {COLS.map((c) => (
           <button key={c.k} className={`chip ${tab === c.k ? "on" : ""}`} onClick={() => setTab(c.k)} role="tab" aria-selected={tab === c.k}>
@@ -168,7 +216,9 @@ export function QueueClient({ initial }: { initial: VendorOrder[] }) {
           return (
             <section key={c.k} className={`col ${tab === c.k ? "active" : ""}`} aria-label={c.title}>
               <div className="col-head">
-                <StatusBadge status={c.k} />
+                <span className={`col-title c-${c.k}`}>
+                  <i /> {c.title}
+                </span>
                 <b>{list.length}</b>
               </div>
               {c.k === "queued" && sel.length > 0 && (
@@ -196,7 +246,7 @@ export function QueueClient({ initial }: { initial: VendorOrder[] }) {
                     <div className="head">
                       <span className="code">{o.dayCode}</span>
                       <span className="grow" />
-                      <span className="small muted">{now ? ago(o.createdAt, now) : ""}</span>
+                      <span className="age">{now ? ago(o.createdAt, now) : ""}</span>
                     </div>
                     <div className="meta">
                       <span>
@@ -212,7 +262,7 @@ export function QueueClient({ initial }: { initial: VendorOrder[] }) {
                     <OrderItems order={o} />
                     <div className="acts">
                       {o.status === "awaiting_payment" && (
-                        <button className="btn btn-lime" onClick={() => setPay(o)}>
+                        <button className="btn" onClick={() => setPay(o)}>
                           Confirm payment
                         </button>
                       )}
@@ -222,12 +272,12 @@ export function QueueClient({ initial }: { initial: VendorOrder[] }) {
                         </button>
                       )}
                       {o.status === "preparing" && (
-                        <button className="btn btn-lime" onClick={() => move(o, "ready")}>
+                        <button className="btn" onClick={() => move(o, "ready")}>
                           Ready
                         </button>
                       )}
                       {o.status === "ready" && (
-                        <button className="btn btn-lime" onClick={() => setHand(o)}>
+                        <button className="btn" onClick={() => setHand(o)}>
                           {o.paymentStatus === "paid" ? "Hand over" : "Take payment"}
                         </button>
                       )}

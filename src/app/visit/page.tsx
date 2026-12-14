@@ -16,6 +16,10 @@ export default function VisitPage() {
   const b = menu.business;
   const today = new Intl.DateTimeFormat("en-GB", { weekday: "long", timeZone: "Africa/Accra" }).format(new Date());
   const tel = b.phone.replace(/\s/g, "");
+  // Placeholder pin until the stand's real spot is set: STAND_MAP_QUERY="lat,lng" or a place name.
+  const place = process.env.STAND_MAP_QUERY ?? "Accra, Ghana";
+  const mapSrc = `https://www.google.com/maps?q=${encodeURIComponent(place)}&z=16&output=embed`;
+  const directions = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(place)}`;
   return (
     <>
       <SiteHeader on="visit" />
@@ -28,8 +32,18 @@ export default function VisitPage() {
         </section>
 
         <div className="visit-grid">
-          <div className="mapcard">
-            <StandMap />
+          <div className="mapcard gmap">
+            <iframe src={mapSrc} title={`Map to ${b.name}`} loading="lazy" referrerPolicy="no-referrer-when-downgrade" allowFullScreen />
+            <div className="gmap-card">
+              <LogoMark size={40} />
+              <span className="grow">
+                <b>{b.name}</b>
+                <small>{b.location}</small>
+              </span>
+              <a className="btn btn-sm" href={directions} target="_blank" rel="noreferrer">
+                Directions
+              </a>
+            </div>
           </div>
           <div className="stack">
             <section className="vcard t-butter">
@@ -74,50 +88,8 @@ export default function VisitPage() {
             Order ahead
           </Link>
         </div>
-        <SiteFooter name={b.name} merchantId={b.momoMerchantId} />
+        <SiteFooter b={b} />
       </main>
     </>
-  );
-}
-
-/** Illustrated map of the stand's spot: main gate, road, bus stop. */
-function StandMap() {
-  return (
-    <svg viewBox="0 0 400 300" preserveAspectRatio="xMidYMid slice" aria-label="Map: opposite the main gate, by the bus stop">
-      <rect width="400" height="300" fill="#d2f0dc" />
-      <path d="M0 170 H400" stroke="#fff" strokeWidth="46" />
-      <path d="M0 170 H400" stroke="#e4dfd5" strokeWidth="2" strokeDasharray="14 12" />
-      <path d="M250 0 V300" stroke="#fff" strokeWidth="30" />
-      <rect x="30" y="40" width="120" height="80" rx="14" fill="#bfe4cb" />
-      <rect x="290" y="36" width="90" height="90" rx="14" fill="#bfe4cb" />
-      <rect x="30" y="216" width="160" height="66" rx="14" fill="#bfe4cb" />
-      <g transform="translate(60 120)">
-        <rect x="0" y="0" width="70" height="20" rx="4" fill="#141414" />
-        <text x="35" y="14" textAnchor="middle" fontFamily="Arial" fontSize="10" fontWeight="700" fill="#fff">
-          MAIN GATE
-        </text>
-      </g>
-      <g transform="translate(280 196)">
-        <rect width="70" height="22" rx="6" fill="#ffe08a" />
-        <text x="35" y="15" textAnchor="middle" fontFamily="Arial" fontSize="10" fontWeight="700" fill="#141414">
-          BUS STOP
-        </text>
-      </g>
-      <g transform="translate(176 178)">
-        <circle r="34" fill="#c6f432" opacity=".35" />
-        <circle r="22" fill="#c6f432" opacity=".6" />
-      </g>
-      <foreignObject x="156" y="158" width="40" height="40">
-        <div style={{ width: 40, height: 40 }}>
-          <LogoMark size={40} />
-        </div>
-      </foreignObject>
-      <g transform="translate(118 216)">
-        <rect width="116" height="26" rx="13" fill="#141414" />
-        <text x="58" y="17" textAnchor="middle" fontFamily="Arial" fontSize="11" fontWeight="700" fill="#c6f432">
-          Sharwa Girls is here
-        </text>
-      </g>
-    </svg>
   );
 }

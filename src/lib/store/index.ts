@@ -43,6 +43,7 @@ import type {
 } from "../types";
 import { safeEqual, verifyPin } from "./pin";
 import { seed } from "./seed";
+import { vendorView } from "../views";
 
 const STORE_VERSION = 5;
 
@@ -864,10 +865,48 @@ export function getToday(businessId: string, now = new Date()) {
     refunds: sum(refunds.map((r) => r.amountPesewas)),
     expectedCash: cash + repaidCash - cashRefunds,
     expectedMomo: momo + repaidMomo,
+    list: [...orders].sort((a, z) => z.createdAt.localeCompare(a.createdAt)).map(vendorView),
+    best: { today: getBestSellers(b.id, 1, now), week: getBestSellers(b.id, 7, now) },
     topItems: [...counts.entries()].sort((a, z) => z[1] - a[1]).slice(0, 4).map(([name, qty]) => ({ name, qty })),
     totalOwed: listCustomers(b.id).totalOwed,
     closed: s.dayCloses.find((d) => d.businessId === b.id && d.serviceDate === today) ?? null,
   };
+}
+
+/** Most-ordered items over the last `days` service days (paid orders only). */
+export function getBestSellers(businessId: string, days: number, now = new Date()) {
+  const s = db();
+  const b = mustBusiness(businessId);
+  const since = serviceDateFor(new Date(now.getTime() - (days - 1) * 86_400_000), b.timezone);
+  const rows = new Map<string, { name: string; qty: number; revenue: number; orders: number }>();
+  for (const o of s.orders) {
+    if (o.businessId !== b.id || o.paymentStatus !== "paid" || o.serviceDate < since) continue;
+    const seen = new Set<string>();
+    for (const i of o.items) {
+      const r = rows.get(i.itemName) ?? { name: i.itemName, qty: 0, revenue: 0, orders: 0 };
+      r.qty += i.qty;
+      r.revenue += i.qty * i.unitPricePesewas;
+      if (!seen.has(i.itemName)) r.orders += 1;
+      seen.add(i.itemName);
+      rows.set(i.itemName, r);
+    }
+  }
+  return [...rows.values()]
+    .sort((a, z) => z.qty - a.qty || z.revenue - a.revenue)
+    .slice(0, 5)
+    .map((r) => {
+      const m = s.menuItems.find((x) => x.businessId === b.id && x.name === r.name);
+      return { ...r, itemId: m?.id ?? null, imageUrl: m?.imageUrl ?? null, isAvailable: m?.isAvailable ?? false };
+    });
+}
+
+/** Owner: end every staff session, e.g. after a phone is lost. */
+export function signOutAllDevices(businessId: string, ctx: ActorCtx, now = new Date()) {
+  if (ctx.role !== "owner") throw new OrderError("owner_only", "Only the owner can sign out every device.");
+  const b = mustBusiness(businessId);
+  b.sessionsValidAfter = now.toISOString();
+  save();
+  return { ok: true };
 }
 
 export function closeDay(businessId: string, countedCash: number, note: string, ctx: ActorCtx, now = new Date()): DayClose {

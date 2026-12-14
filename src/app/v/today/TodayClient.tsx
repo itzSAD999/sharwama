@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { Icon } from "@/components/Icon";
+import { METHOD_WORD, StatusBadge } from "@/components/Status";
+import { FilterBar, matches } from "@/components/vendor/Filters";
 import { useToast } from "@/components/Toast";
 import { useBusy } from "@/components/vendor/Sheets";
 import type { Today } from "@/app/v/DashboardClient";
@@ -36,6 +38,7 @@ export function TodayClient({ initial, owner }: { initial: Today; owner: boolean
   }
 
   return (
+    <>
     <div className="two-col">
       <div className="stack">
         <section className="card" style={{ padding: 24 }}>
@@ -212,5 +215,67 @@ export function TodayClient({ initial, owner }: { initial: Today; owner: boolean
         )}
       </section>
     </div>
+    <OrdersToday list={t.list} />
+    </>
+  );
+}
+
+const STATUS_GROUP: Record<string, string> = { awaiting_payment: "open", queued: "open", preparing: "open", ready: "open", collected: "collected", cancelled: "stopped", expired: "stopped" };
+
+function OrdersToday({ list }: { list: Today["list"] }) {
+  const [q, setQ] = useState("");
+  const [st, setSt] = useState("all");
+  const [pm, setPm] = useState("all");
+  const [src, setSrc] = useState("all");
+  const shown = list.filter(
+    (o) =>
+      (st === "all" || STATUS_GROUP[o.status] === st) &&
+      (src === "all" || o.source === src) &&
+      (pm === "all" || (pm === "unpaid" ? o.paymentStatus !== "paid" : o.paymentStatus === "paid" && (pm === "momo" ? o.paymentMethod === "momo_manual" : o.paymentMethod === pm)) || (pm === "waived" && o.waivedPesewas > 0)) &&
+      matches(q, o.dayCode, o.reference, o.customerName, o.phoneLast4, ...o.items.map((i) => i.itemName)),
+  );
+  const n = (f: (o: Today["list"][number]) => boolean) => list.filter(f).length;
+  return (
+    <section style={{ marginTop: 32 }}>
+      <div className="section-h">
+        <h2>Orders today</h2>
+        <small className="muted">{list.length} in total</small>
+      </div>
+      <FilterBar
+        q={q}
+        setQ={setQ}
+        placeholder="Code, reference, name or item"
+        shown={shown.length}
+        total={list.length}
+        groups={[
+          { label: "Status", value: st, set: setSt, options: [{ k: "all", label: "Any status" }, { k: "open", label: "Open", n: n((o) => STATUS_GROUP[o.status] === "open") }, { k: "collected", label: "Handed over", n: n((o) => o.status === "collected") }, { k: "stopped", label: "Cancelled or expired", n: n((o) => STATUS_GROUP[o.status] === "stopped") }] },
+          { label: "Payment", value: pm, set: setPm, options: [{ k: "all", label: "Any payment" }, { k: "cash", label: "Cash" }, { k: "momo", label: "MoMo" }, { k: "online", label: "Online" }, { k: "credit", label: "Credit" }, { k: "waived", label: "Had a waiver" }, { k: "unpaid", label: "Not paid" }] },
+          { label: "Channel", value: src, set: setSrc, options: [{ k: "all", label: "All channels" }, { k: "qr", label: "QR" }, { k: "phone", label: "Phone" }, { k: "walk_in", label: "Walk-in" }] },
+        ]}
+      />
+      {shown.length === 0 ? (
+        <div className="empty">{list.length ? "Nothing matches these filters." : "No orders yet today – they'll appear here."}</div>
+      ) : (
+        <div className="olist">
+          {shown.map((o) => (
+            <div className="orow" key={o.id}>
+              <b className="code">{o.dayCode}</b>
+              <span className="grow">
+                <span className="what">{o.items.map((i) => `${i.qty}× ${i.itemName}`).join(", ")}</span>
+                <small>
+                  {timeHM(o.createdAt)} · {o.source === "qr" ? "QR" : o.source === "phone" ? "Phone" : "Walk-in"}
+                  {o.customerName ? ` · ${o.customerName}` : ""} · {o.paymentStatus === "paid" ? METHOD_WORD[o.paymentMethod ?? "cash"] : "Not paid"}
+                  {o.waivedPesewas > 0 ? ` · waived ${cedis(o.waivedPesewas)}` : ""}
+                </small>
+              </span>
+              <span className="right">
+                <b>{cedis(o.totalPesewas)}</b>
+                <StatusBadge status={o.status} />
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
   );
 }

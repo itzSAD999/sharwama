@@ -40,6 +40,8 @@ export interface Business {
   tagline: string;
   location: string;
   hours: string;
+  /** Sessions issued before this time are refused (owner: "Sign out all devices"). */
+  sessionsValidAfter?: string;
   /** Staff can waive up to this per order; more needs the owner's PIN. */
   staffWaiveLimitPesewas: number;
   /** Credit limit for new credit customers. */

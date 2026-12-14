@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Dish } from "@/components/Dish";
 import { Icon } from "@/components/Icon";
 import { useToast } from "@/components/Toast";
@@ -18,7 +18,7 @@ type Item = AdminMenu["items"][number];
 type PayChoice = "cash" | "momo_manual" | "later" | "other";
 
 /** Journeys D and E: log a phone or walk-in order about as fast as the notebook. */
-export function QuickAddClient({ menu, businessName }: { menu: AdminMenu; businessName: string }) {
+export function QuickAddClient({ menu, businessName, preselect }: { menu: AdminMenu; businessName: string; preselect?: string }) {
   const toast = useToast();
   const [lines, setLines] = useState<CartLine[]>([]);
   const [sheet, setSheet] = useState<Item | null>(null);
@@ -68,6 +68,16 @@ export function QuickAddClient({ menu, businessName }: { menu: AdminMenu; busine
     }
     setSheet(item);
   }
+
+  // Opened from a dashboard card: start with that item picked.
+  const pre = useRef(false);
+  useEffect(() => {
+    if (pre.current || !preselect) return;
+    pre.current = true;
+    const it = menu.items.find((i) => i.id === preselect);
+    if (it) quickAdd(it);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [preselect]);
 
   async function save() {
     setErr("");

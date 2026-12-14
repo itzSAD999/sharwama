@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { FilterBar, matches } from "@/components/vendor/Filters";
 import { Dish } from "@/components/Dish";
 import { Icon } from "@/components/Icon";
 import { useToast } from "@/components/Toast";
@@ -28,6 +29,9 @@ export function MenuAdminClient({ initial, business, owner }: { initial: AdminMe
   const [biz, setBiz] = useState(business);
   const [edit, setEdit] = useState<Item | "new" | null>(null);
   const [chipsOpen, setChipsOpen] = useState(false);
+  const [q, setQ] = useState("");
+  const [sec, setSec] = useState("all");
+  const [avail, setAvail] = useState("all");
 
   const reload = async () => setMenu(await api<AdminMenu>("/api/vendor/menu"));
   const fail = (e: unknown) => toast({ text: e instanceof ApiError ? e.message : "Couldn't save.", tone: "err" });
@@ -62,6 +66,13 @@ export function MenuAdminClient({ initial, business, owner }: { initial: AdminMe
 
   const cats = [...new Set([...CATS.filter((c) => menu.items.some((i) => i.category === c)), ...menu.items.map((i) => i.category)])];
 
+  const shownItems = menu.items.filter(
+    (i) =>
+      (sec === "all" || i.category === sec) &&
+      (avail === "all" || (avail === "on" ? i.isAvailable : avail === "off" ? !i.isAvailable : i.isFeatured)) &&
+      matches(q, i.name, i.description, ...i.variants.map((v) => v.label)),
+  );
+
   return (
     <>
       {owner && (
@@ -87,13 +98,38 @@ export function MenuAdminClient({ initial, business, owner }: { initial: AdminMe
       </div>
       {!owner && <p className="muted small" style={{ marginTop: 8 }}>Only the owner can open, close or edit the menu. You can mark items sold out.</p>}
 
-      {cats.map((c) => (
+      <div style={{ marginTop: 24 }}>
+        <FilterBar
+          q={q}
+          setQ={setQ}
+          placeholder="Find an item"
+          shown={shownItems.length}
+          total={menu.items.length}
+          groups={[
+            { label: "Section", value: sec, set: setSec, options: [{ k: "all", label: "All sections" }, ...cats.map((c) => ({ k: c, label: c, n: menu.items.filter((i) => i.category === c).length }))] },
+            {
+              label: "Stock",
+              value: avail,
+              set: setAvail,
+              options: [
+                { k: "all", label: "Any stock" },
+                { k: "on", label: "Available", n: menu.items.filter((i) => i.isAvailable).length },
+                { k: "off", label: "Sold out", n: menu.items.filter((i) => !i.isAvailable).length },
+                { k: "featured", label: "On the big cards", n: menu.items.filter((i) => i.isFeatured).length },
+              ],
+            },
+          ]}
+        />
+      </div>
+      {shownItems.length === 0 && <div className="empty">Nothing matches. Clear the filters to see every item.</div>}
+
+      {cats.filter((c) => shownItems.some((i) => i.category === c)).map((c) => (
         <section key={c}>
           <div className="section-h">
             <h2>{c}</h2>
           </div>
           <div className="mlist two">
-            {menu.items
+            {shownItems
               .filter((i) => i.category === c)
               .map((it) => (
                 <div key={it.id} className={`adm-item ${!it.isAvailable ? "off" : ""}`}>

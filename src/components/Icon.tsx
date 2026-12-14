@@ -25,6 +25,8 @@ const P: Record<string, React.ReactNode> = {
       <rect x="14" y="4" width="7" height="10" rx="2" />
     </>
   ),
+  filter: <path d="M4 6h16M7 12h10M10 18h4" />,
+  search: <path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14ZM20 20l-4-4" />,
   scan: <path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M4 12h16" />,
   home: (
     <>

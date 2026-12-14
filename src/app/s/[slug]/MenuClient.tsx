@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Dish } from "@/components/Dish";
 import { Icon } from "@/components/Icon";
+import { SiteFooter, SiteHeader } from "@/components/site/SiteHeader";
 import { Logo } from "@/components/Logo";
 import { Tour, type TourStep } from "@/components/Tour";
 import { addToCart, describeLine, linePrice, lineKey, useCart, type CartLine } from "@/lib/cart";
@@ -126,12 +127,7 @@ export function MenuClient({ menu, home = false }: { menu: MenuSnapshot; home?: 
 
   return (
     <>
-      <header className="appbar">
-        <div className="appbar-in">
-          <Link href={home ? "/" : `/s/${slug}`} aria-label={`${b.name} menu`}>
-            <Logo size={38} />
-          </Link>
-          <span className="spacer" />
+      <SiteHeader on="menu" onTour={() => setTour(true)}>
           {active ? (
             <Link className="trackbtn" href={`/r/${active.id}?t=${active.token}`}>
               <i /> Track {active.dayCode}
@@ -141,31 +137,27 @@ export function MenuClient({ menu, home = false }: { menu: MenuSnapshot; home?: 
               <i /> {!b.isOpen ? "Closed" : b.qrOrdersPaused ? "Busy" : <><span className="long">Open now</span><span className="short">Open</span></>}
             </span>
           )}
-          <button className="iconbtn sm" onClick={() => setTour(true)} aria-label="How to order">
-            <Icon name="help" size={20} />
-          </button>
           <button className={`iconbtn dark ${bump ? "bump" : ""}`} key={bump} onClick={() => setCartOpen(true)} aria-label={`Your order, ${count} items`} data-tour="bag">
             <Icon name="bag" size={20} />
             {count > 0 && <span className="count">{count}</span>}
           </button>
-        </div>
-      </header>
+      </SiteHeader>
 
       <main className="menu-page">
         <div className="menu-grid">
           <div>
             {!b.isOpen && (
-              <div className="banner t-peach">
+              <div className="float-note t-peach" role="status">
                 <Icon name="clock" /> Closed – see you tomorrow. {b.hours}
               </div>
             )}
             {b.isOpen && b.qrOrdersPaused && (
-              <div className="banner t-butter">
+              <div className="float-note t-butter" role="status">
                 <Icon name="pause" /> Busy right now, please order at the counter.
               </div>
             )}
             {b.isOpen && !b.qrOrdersPaused && b.onlinePaymentsEnabled && (
-              <div className="banner t-lime">
+              <div className="float-note t-lime" role="status">
                 <Icon name="bolt" /> Want it ready when you arrive? Pay online.
               </div>
             )}
@@ -188,18 +180,22 @@ export function MenuClient({ menu, home = false }: { menu: MenuSnapshot; home?: 
             {popular.length > 0 && <HeroCards items={popular} canOrder={canOrder} qtyOf={qtyOf} onOpen={open} />}
 
             <nav className="cats" data-tour="cats" aria-label="Menu sections">
-              {cats.map((c) => (
-                <button
-                  key={c}
-                  className={`chip ${cat === c ? "on" : ""}`}
-                  onClick={() => {
-                    setCat(c);
-                    document.getElementById(`cat-${c}`)?.scrollIntoView({ behavior: "smooth" });
-                  }}
-                >
-                  {c}
-                </button>
-              ))}
+              {cats.map((c) => {
+                const pic = menu.items.find((i) => i.category === c && i.imageUrl);
+                return (
+                  <button
+                    key={c}
+                    className={`cat-chip ${cat === c ? "on" : ""}`}
+                    onClick={() => {
+                      setCat(c);
+                      document.getElementById(`cat-${c}`)?.scrollIntoView({ behavior: "smooth" });
+                    }}
+                  >
+                    {pic && <Dish item={{ ...pic, tint: "none" }} className="cat-pic" eager />}
+                    <span>{c}</span>
+                  </button>
+                );
+              })}
             </nav>
 
 
@@ -211,53 +207,20 @@ export function MenuClient({ menu, home = false }: { menu: MenuSnapshot; home?: 
                     <h2 className="h2">{c}</h2>
                     <small>{list.length} items</small>
                   </div>
-                  <div className="tiles-grid one">
-                    {list.map((it) => {
-                      const from = Math.min(...it.variants.map((v) => v.pricePesewas));
-                      const q = qtyOf(it.id);
-                      return (
-                        <article key={it.id} className={`ptile t-${it.tint} ${!it.isAvailable ? "sold" : ""}`}>
-                          <button className="hit" onClick={() => open(it)} aria-label={`${it.name}, from ${cedis(from)}`} />
-                          <Dish item={{ ...it, tint: "none" }} className="ptile-photo" />
-                          {q > 0 && <span className="incart">{q}</span>}
-                          <div className="ptile-body">
-                            {!it.isAvailable && <span className="soldtag">Sold out</span>}
-                            <h3>{it.name}</h3>
-                          </div>
-                          <div className="ptile-foot">
-                            <span className="price">
-                              {it.variants.length > 1 && <small>from</small>}
-                              {cedis(from)}
-                            </span>
-                            <button className="plus" disabled={!it.isAvailable || !canOrder} onClick={() => open(it)} aria-label={`Add ${it.name}`}>
-                              <Icon name="plus" size={20} />
-                            </button>
-                          </div>
-                        </article>
-                      );
-                    })}
+                  <div className="snack-list">
+                    {list.map((it) => (
+                      <SnackCard key={it.id} it={it} q={qtyOf(it.id)} canOrder={canOrder} onOpen={open} />
+                    ))}
                   </div>
                 </section>
               );
             })}
 
-            <footer className="site-foot">
-              <div>
-                <b style={{ color: "var(--ink)" }}>{b.name}</b> · MoMo merchant ID <b style={{ color: "var(--ink)" }}>{b.momoMerchantId}</b>
-                <br />
-                Check it matches the sign at the stand before you pay.
-              </div>
-              <nav>
-                <Link href="/how-it-works">How it works</Link>
-                <Link href="/paying">Paying</Link>
-                <Link href="/visit">Visit us</Link>
-                <Link href="/v/login">Staff</Link>
-              </nav>
-            </footer>
           </div>
 
         </div>
       </main>
+      <SiteFooter b={b} />
 
       {count > 0 && !cartOpen && !checkout && !sheet && (
         <button className="cartbar" onClick={() => setCartOpen(true)}>
@@ -334,76 +297,52 @@ export function MenuClient({ menu, home = false }: { menu: MenuSnapshot; home?: 
   );
 }
 
-/* ---------------- Hero: big product cards ---------------- */
+/* ---------------- Product cards (reference style) ---------------- */
+
+function SnackCard({ it, q, canOrder, onOpen, hero, behind }: { it: Item; q: number; canOrder: boolean; onOpen: (it: Item) => void; hero?: boolean; behind?: boolean }) {
+  const from = Math.min(...it.variants.map((v) => v.pricePesewas));
+  const sizes = it.variants.length > 1 ? it.variants.map((v) => v.label).join(" · ") : "";
+  return (
+    <article className={`snack t-${it.tint} ${hero ? "hero" : ""} ${behind ? "behind" : ""} ${!it.isAvailable ? "sold" : ""}`}>
+      <button className="hit" onClick={() => onOpen(it)} aria-label={`${it.name}, from ${cedis(from)}`} />
+      <div className="snack-text">
+        <h3>{it.name}</h3>
+        {(!it.isAvailable || sizes) && <span className="snack-tag">{it.isAvailable ? sizes : "Sold out"}</span>}
+      </div>
+      <div className="snack-pic">
+        <Dish item={{ ...it, tint: "none" }} className="snack-photo" eager={hero} />
+        {q > 0 && <span className="snack-q">{q} in order</span>}
+        <span className="snack-price">
+          {it.variants.length > 1 && <small>from</small>}
+          {cedis(from)}
+        </span>
+        <button className="snack-bag" disabled={!it.isAvailable || !canOrder} onClick={() => onOpen(it)} aria-label={`Add ${it.name}`} data-tour={hero ? "add" : undefined}>
+          <Icon name="bag" size={22} />
+        </button>
+      </div>
+    </article>
+  );
+}
 
 function HeroCards({ items, canOrder, qtyOf, onOpen }: { items: Item[]; canOrder: boolean; qtyOf: (id: string) => number; onOpen: (it: Item) => void }) {
   const row = useRef<HTMLDivElement>(null);
   const [i, setI] = useState(0);
-  const touched = useRef(false);
-
-  // Auto-advance until the customer touches it.
-  useEffect(() => {
-    const t = setInterval(() => {
-      if (touched.current || !row.current) return;
-      const next = (i + 1) % items.length;
-      row.current.scrollTo({ left: next * row.current.clientWidth, behavior: "smooth" });
-    }, 5000);
-    return () => clearInterval(t);
-  }, [i, items.length]);
-
+  const step = () => {
+    const r = row.current;
+    const card = r?.querySelector<HTMLElement>(".snack");
+    return card ? card.offsetWidth + 14 : 1;
+  };
   return (
     <section className="hero-sec" data-tour="popular" aria-label="Most ordered">
-      <div
-        className="hero-row"
-        ref={row}
-        onPointerDown={() => (touched.current = true)}
-        onScroll={(e) => setI(Math.round(e.currentTarget.scrollLeft / e.currentTarget.clientWidth))}
-      >
-        {items.map((it, n) => {
-          const from = Math.min(...it.variants.map((v) => v.pricePesewas));
-          const q = qtyOf(it.id);
-          return (
-            <article key={it.id} className={`hero-card t-${it.tint} ${!it.isAvailable ? "sold" : ""}`}>
-              <button className="hit" onClick={() => onOpen(it)} aria-label={`${it.name}, from ${cedis(from)}`} />
-              <Dish item={{ ...it, tint: "none" }} className="hero-photo" eager={n === 0} />
-              <div className="hero-info">
-                <span className="hero-kicker">{n === 0 ? "Most ordered" : "Popular"}{q > 0 ? ` · ${q} in your order` : ""}</span>
-                <h2>{it.name}</h2>
-                <div className="hero-buy">
-                  <span className="price">
-                    <small>from</small>
-                    {cedis(from)}
-                  </span>
-                  <button className="btn" disabled={!it.isAvailable || !canOrder} onClick={() => onOpen(it)} data-tour={n === 0 ? "add" : undefined}>
-                    {it.isAvailable ? (
-                      <>
-                        <Icon name="plus" size={20} /> Order
-                      </>
-                    ) : (
-                      "Sold out"
-                    )}
-                  </button>
-                </div>
-              </div>
-            </article>
-          );
-        })}
+      <div className="cat-head">
+        <h2 className="h2">Most ordered</h2>
+        <small>Swipe</small>
       </div>
-      {items.length > 1 && (
-        <div className="hero-dots" role="tablist" aria-label="Choose a dish">
-          {items.map((it, n) => (
-            <button
-              key={it.id}
-              className={n === i ? "on" : ""}
-              aria-label={it.name}
-              onClick={() => {
-                touched.current = true;
-                row.current?.scrollTo({ left: n * row.current.clientWidth, behavior: "smooth" });
-              }}
-            />
-          ))}
-        </div>
-      )}
+      <div className="hero-row" ref={row} onScroll={(e) => setI(Math.round(e.currentTarget.scrollLeft / step()))}>
+        {items.map((it, n) => (
+          <SnackCard key={it.id} it={it} q={qtyOf(it.id)} canOrder={canOrder} onOpen={onOpen} hero behind={n !== i} />
+        ))}
+      </div>
     </section>
   );
 }

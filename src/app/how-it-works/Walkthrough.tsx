@@ -43,6 +43,7 @@ export function Walkthrough({ menu }: { menu: MenuSnapshot }) {
   const [cashOn, setCashOn] = useState(false);
   const [flash, setFlash] = useState(false);
   const [reward, setReward] = useState(0);
+  const [nudge, setNudge] = useState({ n: 0, step: -1 });
   const phone = useRef<HTMLDivElement>(null);
   const [hand, setHand] = useState<{ x: number; y: number } | null>(null);
   const done = step >= STEPS.length;
@@ -80,6 +81,7 @@ export function Walkthrough({ menu }: { menu: MenuSnapshot }) {
     setTimeout(() => setFlash(false), 500);
     setStep((s) => s + 1);
   };
+  const wrong = nudge.step === step;
   const hot = (h: string) => (cur?.hot === h ? "hot" : "");
 
   function restart() {
@@ -91,6 +93,7 @@ export function Walkthrough({ menu }: { menu: MenuSnapshot }) {
     setInCart(false);
     setCashOn(false);
     setReward(0);
+    setNudge({ n: 0, step: -1 });
   }
 
   // After paying, the receipt moves on by itself, like the real thing.
@@ -106,7 +109,16 @@ export function Walkthrough({ menu }: { menu: MenuSnapshot }) {
   return (
     <div className="learn">
       <div>
-        <div className="phone" ref={phone} aria-label="Practice phone">
+        <div
+          className="phone"
+          ref={phone}
+          aria-label="Practice phone"
+          onClickCapture={(e) => {
+            if (done || !cur) return;
+            const inHot = (e.target as HTMLElement).closest(`[data-hot="${cur.hot}"]`);
+            if (!inHot) setNudge((x) => ({ n: x.n + 1, step }));
+          }}
+        >
           <div className="ptop">
             <LogoMark size={30} />
             <b style={{ fontSize: 15 }}>
@@ -121,29 +133,35 @@ export function Walkthrough({ menu }: { menu: MenuSnapshot }) {
           <div className="scr">
             {screen === "menu" || screen === "item" || screen === "cart" ? (
               <>
-                <h3 className="h1" style={{ fontSize: 24, margin: "16px 0 12px" }}>
-                  Choose from the <em>finest</em> shawarma
-                </h3>
-                <div className="tiles-grid">
-                  {menu.items.slice(0, 4).map((it) => {
+                <div className="cats" style={{ margin: "12px 0", overflow: "hidden" }}>
+                  {["Shawarma", "Fries", "Drinks"].map((k, i) => (
+                    <span key={k} className={`cat-chip ${i === 0 ? "on" : ""}`} style={{ minHeight: 40, fontSize: 13 }}>
+                      {k}
+                    </span>
+                  ))}
+                </div>
+                <div className="snack-list">
+                  {menu.items.slice(0, 3).map((it) => {
                     const me = it.id === item.id;
                     return (
                       <button
                         key={it.id}
-                        className={`ptile t-${it.tint} ${me ? hot("item") : ""}`}
+                        className={`snack t-${it.tint} ${me ? hot("item") : ""}`}
                         data-hot={me ? "item" : undefined}
-                        style={{ textAlign: "left" }}
+                        style={{ textAlign: "left", width: "100%" }}
                         onClick={me ? go("item", () => setScreen("item")) : undefined}
                       >
-                        <Dish item={{ ...it, tint: "none" }} className="ptile-photo" />
-                        {me && inCart && <span className="incart">1</span>}
-                        <span className="ptile-body">
-                          <h3>{it.name}</h3>
+                        <span className="snack-text">
+                          <h3 style={{ fontSize: 19 }}>{it.name}</h3>
                         </span>
-                        <span className="ptile-foot">
-                          <span className="price">{cedis(Math.min(...it.variants.map((v) => v.pricePesewas)))}</span>
-                          <span className="plus" style={{ width: 40, height: 40 }}>
-                            <Icon name="plus" size={18} />
+                        <span className="snack-pic">
+                          <Dish item={{ ...it, tint: "none" }} className="snack-photo" />
+                          {me && inCart && <span className="snack-q">1 in order</span>}
+                          <span className="snack-price" style={{ fontSize: 15, padding: "8px 12px" }}>
+                            {cedis(Math.min(...it.variants.map((v) => v.pricePesewas)))}
+                          </span>
+                          <span className="snack-bag" style={{ width: 44, height: 44 }}>
+                            <Icon name="bag" size={18} />
                           </span>
                         </span>
                       </button>
@@ -340,6 +358,19 @@ export function Walkthrough({ menu }: { menu: MenuSnapshot }) {
           )}
           {done &&
             CONFETTI.map((c, i) => <i key={`c${reward}-${i}`} className="confetti" style={{ background: c.color, ["--x" as string]: `${c.x}px`, ["--y" as string]: `${c.y}px`, animationDelay: `${c.d}ms` }} />)}
+          {hand && !done && cur && (
+            <div
+              className={`coach ${hand.y > 330 ? "above" : "below"} ${wrong ? "wrong" : ""}`}
+              key={`c${step}-${nudge.n}`}
+              style={{ left: Math.min(Math.max(hand.x, 120), (phone.current?.clientWidth ?? 340) - 120), top: hand.y > 330 ? hand.y - 34 : hand.y + 34 }}
+              role="status"
+            >
+              {wrong ? <b>Not quite – tap the glowing spot</b> : <b>{cur.title}</b>}
+              <small>
+                Step {step + 1} of {STEPS.length}
+              </small>
+            </div>
+          )}
           {hand && !done && (
             <svg className="hand" style={{ left: hand.x - 6, top: hand.y - 4 }} viewBox="0 0 48 48" aria-hidden>
               <circle cx="10" cy="8" r="7" fill="#c6f432" opacity=".55" />

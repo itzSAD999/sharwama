@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { Icon } from "@/components/Icon";
 import { useToast } from "@/components/Toast";
+import { FilterBar, matches } from "@/components/vendor/Filters";
 import { useBusy, VSheet } from "@/components/vendor/Sheets";
 import { api, dateDMY, timeHM, toPesewas, waNumber } from "@/lib/client";
 import { cedis } from "@/lib/money";
@@ -18,8 +19,16 @@ export function CustomersClient({ initial }: { initial: { customers: CustomerSum
   const [data, setData] = useState(initial);
   const [q, setQ] = useState("");
   const [adding, setAdding] = useState(false);
+  const [who, setWho] = useState("all");
+  const [sort, setSort] = useState("oldest");
   const owing = data.customers.filter((c) => c.balancePesewas > 0);
-  const shown = data.customers.filter((c) => !q || c.name.toLowerCase().includes(q.toLowerCase()) || c.phone.includes(q.replace(/\D/g, "")));
+  const over = data.customers.filter((c) => c.balancePesewas > c.creditLimitPesewas);
+  const late = data.customers.filter((c) => c.balancePesewas > 0 && days(c.owedSince) >= 7);
+  const digits = q.replace(/\D/g, "");
+  const shown = data.customers
+    .filter((c) => matches(q, c.name) || (digits.length >= 3 && c.phone.includes(digits.replace(/^0/, ""))))
+    .filter((c) => (who === "owing" ? c.balancePesewas > 0 : who === "over" ? c.balancePesewas > c.creditLimitPesewas : who === "late" ? c.balancePesewas > 0 && days(c.owedSince) >= 7 : who === "clear" ? c.balancePesewas <= 0 : true))
+    .sort((a, z) => (sort === "biggest" ? z.balancePesewas - a.balancePesewas : sort === "az" ? a.name.localeCompare(z.name) : 0));
 
   return (
     <>
@@ -34,14 +43,44 @@ export function CustomersClient({ initial }: { initial: { customers: CustomerSum
         </div>
       </div>
 
-      <div className="row" style={{ marginTop: 16 }}>
-        <input className="field grow" placeholder="Search name or number" value={q} onChange={(e) => setQ(e.target.value)} />
+      <div className="row" style={{ marginTop: 16, marginBottom: 12, justifyContent: "flex-end" }}>
         <button className="btn btn-lime" onClick={() => setAdding(true)}>
-          <Icon name="plus" size={18} /> Add
+          <Icon name="plus" size={18} /> Add customer
         </button>
       </div>
 
-      <div className="mlist two" style={{ marginTop: 16 }}>
+      <FilterBar
+        q={q}
+        setQ={setQ}
+        placeholder="Name or phone number"
+        shown={shown.length}
+        total={data.customers.length}
+        groups={[
+          {
+            label: "Who",
+            value: who,
+            set: setWho,
+            options: [
+              { k: "all", label: "Everyone", n: data.customers.length },
+              { k: "owing", label: "Owing", n: owing.length },
+              { k: "late", label: "Owing 7+ days", n: late.length },
+              { k: "over", label: "Over limit", n: over.length },
+              { k: "clear", label: "Paid up" },
+            ],
+          },
+          {
+            label: "Sort",
+            value: sort,
+            set: setSort,
+            options: [
+              { k: "oldest", label: "Oldest debt first" },
+              { k: "biggest", label: "Biggest balance" },
+              { k: "az", label: "A–Z" },
+            ],
+          },
+        ]}
+      />
+      <div className="mlist two">
         {shown.length === 0 && <div className="empty">No customers yet. They're added when you sell on credit or record a short payment.</div>}
         {shown.map((c) => (
           <Link key={c.id} href={`/v/customers/${c.id}`} className="crow">

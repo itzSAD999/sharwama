@@ -39,7 +39,12 @@ export async function getSession(): Promise<VendorSession | null> {
   if (!jwt) return null;
   try {
     const { payload } = await jwtVerify(jwt, secret());
-    return payload as unknown as VendorSession;
+    const s = payload as unknown as VendorSession & { iat?: number };
+    // Refuse sessions issued before the owner signed every device out.
+    const { getBusiness } = await import("./store");
+    const cutoff = getBusiness(s.businessId)?.sessionsValidAfter;
+    if (cutoff && (s.iat ?? 0) * 1000 + 999 < Date.parse(cutoff)) return null;
+    return s;
   } catch {
     return null;
   }
