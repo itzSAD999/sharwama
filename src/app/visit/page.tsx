@@ -8,13 +8,11 @@ import { getMenu } from "@/lib/store";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Visit us · Shawarma Girls" };
 
-const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
 export default function VisitPage() {
   const menu = getMenu(process.env.DEFAULT_STAND ?? "demo");
   if (!menu) notFound();
   const b = menu.business;
-  const today = new Intl.DateTimeFormat("en-GB", { weekday: "long", timeZone: "Africa/Accra" }).format(new Date());
   const tel = b.phone.replace(/\s/g, "");
   // Placeholder pin until the stand's real spot is set: STAND_MAP_QUERY="lat,lng" or a place name.
   const place = process.env.STAND_MAP_QUERY ?? "Accra, Ghana";
@@ -48,19 +46,15 @@ export default function VisitPage() {
           <div className="stack">
             <section className="vcard t-butter">
               <h2>Opening hours</h2>
-              <div className="hours">
-                {DAYS.map((d) => (
-                  <div key={d} className={d === today ? "today" : ""}>
-                    <span>
-                      {d}
-                      {d === today ? " · today" : ""}
-                    </span>
-                    <span>{d === "Sunday" ? "Closed" : "11:00 – 23:00"}</span>
-                  </div>
-                ))}
-              </div>
-              <p className="small" style={{ marginTop: 8 }}>
-                Right now: <b>{b.isOpen ? (b.qrOrdersPaused ? "open, very busy" : "open") : "closed"}</b>
+              <p className="hours-now">
+                <span className={`dot ${b.isOpen ? "on" : ""}`} />
+                {b.isOpen ? (b.qrOrdersPaused ? "Open now · very busy" : "Open now") : "Closed now"}
+              </p>
+              <p className="hours-line">
+                <b>Mon – Sat</b> 11:00 – 23:00
+              </p>
+              <p className="hours-line muted">
+                <b>Sunday</b> closed
               </p>
             </section>
             <section className="vcard t-dark">

@@ -24,7 +24,9 @@ import {
   Pencil,
   Phone,
   Plus,
+  QrCode,
   ReceiptText,
+  RotateCcw,
   ScanLine,
   Search,
   Share2,
@@ -86,6 +88,8 @@ const L: Record<string, LucideIcon> = {
   tag: Tag,
   flame: Flame,
   timer: Timer,
+  qr: QrCode,
+  repeat: RotateCcw,
 };
 
 export function Icon({ name, size = 22, stroke = 2.2, className, filled }: { name: string; size?: number; stroke?: number; className?: string; filled?: boolean }) {

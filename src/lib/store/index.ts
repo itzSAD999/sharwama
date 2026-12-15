@@ -45,7 +45,7 @@ import { safeEqual, verifyPin } from "./pin";
 import { seed } from "./seed";
 import { vendorView } from "../views";
 
-const STORE_VERSION = 12;
+const STORE_VERSION = 13;
 
 interface State {
   version: number;
@@ -342,7 +342,8 @@ export interface CreateOrderInput {
 
 const OFFLINE_CODE_RE = /^Z\d{3}$/;
 
-const MAX_OPEN_QR_ORDERS = 2;
+/** Spam control: only UNPAID holds are capped. Paid orders are never limited. */
+const MAX_UNPAID_QR_ORDERS = 5;
 
 export function createOrder(input: CreateOrderInput, now = new Date(), ctx?: ActorCtx): Order {
   const s = db();
@@ -380,16 +381,18 @@ export function createOrder(input: CreateOrderInput, now = new Date(), ctx?: Act
   const pickupIn = Math.trunc(Number(input.pickupInMin ?? 0));
   if (![0, 15, 30].includes(pickupIn)) throw new OrderError("bad_pickup", "Pick now, 15 or 30 minutes.");
 
-  // Spam control: at most 2 open QR orders per phone or device.
-  if (input.source === "qr") {
+  // Spam control: at most 5 unpaid QR orders waiting per phone or device.
+  // They expire after 10 minutes, so the cap frees itself; paid orders don't count.
+  if (input.source === "qr" && input.payIntent !== "online") {
     const open = s.orders.filter(
       (o) =>
         o.businessId === b.id &&
-        !TERMINAL.includes(o.status) &&
+        o.status === "awaiting_payment" &&
+        o.paymentStatus !== "paid" &&
         ((input.deviceId && o.deviceId === input.deviceId) || (phone && o.customerPhone === phone)),
     );
-    if (open.length >= MAX_OPEN_QR_ORDERS) {
-      throw new OrderError("too_many_open", "You already have 2 open orders. Collect or wait for them first.");
+    if (open.length >= MAX_UNPAID_QR_ORDERS) {
+      throw new OrderError("too_many_open", `You have ${open.length} orders waiting for payment. Pay for those at the counter first, or put everything in one order.`);
     }
   }
 

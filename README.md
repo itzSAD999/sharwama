@@ -22,8 +22,8 @@ To test on a phone on the same Wi-Fi, open `http://<your-PC-IP>:3000/`.
 
 | Path | What |
 | --- | --- |
-| `/` | Menu: big product cards, sections, editable cart, one-screen checkout |
-| `/r/{id}?t=…` | Receipt: pickup code, live status, QR, reference number |
+| `/` | Menu: search, saved favourites (heart), product cards with one-tap Add, editable cart, one-screen checkout |
+| `/r/{id}?t=…` | Receipt: pickup code, live status, how to pay + "I've sent the MoMo", QR, folded order details |
 | `/how-it-works` | Practice order you learn by doing (XP and a badge at the end) |
 | `/paying` | Cash, MoMo and online, with the +50p rule |
 | `/visit` | Map, hours, call / WhatsApp |
@@ -32,13 +32,14 @@ To test on a phone on the same Wi-Fi, open `http://<your-PC-IP>:3000/`.
 
 | Path | What | Who |
 | --- | --- | --- |
-| `/v` | Dashboard: Live queue, Record an order, Scan & hand over | all |
-| `/v/queue` | Awaiting payment / Queued / Preparing / Ready, Start all, undo | all |
-| `/v/new` | Record a walk-in or phone order (paid cash, MoMo, on pickup, short / credit) | all |
+| `/v` | Home: open switch, Orders / Record / Hand over, today's money, best sellers | all |
+| `/v/queue` | Orders by status, Start all, undo, can't make (swap / cancel), **Take payments** (all MoMo + cash waiting, one list) | all |
+| `/v/new` | Record a walk-in or phone order; "Paid and handed over now"; works offline (Z codes) | all |
 | `/v/scan` | Scan the receipt QR, or code + last 4 / name | all |
 | `/v/menu` | Sold-out switches, open / pause QR. Add, edit, reorder and remove items, photos, chips | sold-out: all; editing: owner |
 | `/v/today` | Totals by method, waived, credit, Close day | close: owner |
 | `/v/customers` | Customers on credit: balances, repayments, WhatsApp reminder | limits: owner |
+| `/v/qr` | The stand's ordering QR: print a poster, download, share the link | all |
 
 ## Where things are
 

@@ -219,6 +219,22 @@ export function MenuAdminClient({ initial, business, owner }: { initial: AdminMe
 
 /* ---------------- Add / edit item ---------------- */
 
+/** Phone photos are often 3–8 MB: scale to 1000 px JPEG before upload (fast on weak data). */
+async function shrink(f: File): Promise<Blob> {
+  try {
+    const bmp = await createImageBitmap(f);
+    const k = Math.min(1, 1000 / Math.max(bmp.width, bmp.height));
+    const cv = document.createElement("canvas");
+    cv.width = Math.round(bmp.width * k);
+    cv.height = Math.round(bmp.height * k);
+    cv.getContext("2d")!.drawImage(bmp, 0, 0, cv.width, cv.height);
+    const out = await new Promise<Blob | null>((r) => cv.toBlob(r, "image/jpeg", 0.82));
+    return out && out.size < f.size ? new File([out], "photo.jpg", { type: "image/jpeg" }) : f;
+  } catch {
+    return f;
+  }
+}
+
 function ItemEditor({ item, photos, onClose, onSaved }: { item: Item | null; photos: string[]; onClose: () => void; onSaved: (msg: string) => void }) {
   const [name, setName] = useState(item?.name ?? "");
   const [category, setCategory] = useState(item?.category ?? "Shawarma");
@@ -231,13 +247,16 @@ function ItemEditor({ item, photos, onClose, onSaved }: { item: Item | null; pho
   );
   const [pics, setPics] = useState(photos);
   const [confirmRemove, setConfirmRemove] = useState(false);
+  const [multi, setMulti] = useState((item?.variants.length ?? 1) > 1);
+  const prices = sizes.map((s) => toPesewas(s.price)).filter((p) => p > 0);
+  const priceShown = prices.length ? `${prices.length > 1 ? "from " : ""}${cedis(Math.min(...prices))}` : "GH₵ –";
   const { busy, err, run } = useBusy();
 
   const valid = name.trim() && sizes.length && sizes.every((s) => s.label.trim() && toPesewas(s.price) > 0);
 
   async function upload(f: File) {
     const fd = new FormData();
-    fd.append("file", f);
+    fd.append("file", await shrink(f));
     await run(async () => {
       const res = await fetch("/api/vendor/menu/upload", { method: "POST", body: fd });
       const d = await res.json();
@@ -279,62 +298,67 @@ function ItemEditor({ item, photos, onClose, onSaved }: { item: Item | null; pho
       }
     >
       <div className="stack">
-        <div>
-          <p className="label" style={{ marginTop: 0 }}>
-            Photo
-          </p>
-          <div className="photo-pick">
+        <label className={`ed-photo t-${tint} ${img ? "has" : ""}`}>
+          <input type="file" accept="image/*" hidden onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
+          {img ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={img} alt="" />
+          ) : (
+            <span className="ed-empty">
+              <Icon name="camera" size={34} />
+              <b>Add a photo</b>
+              <small>Take one or pick from your gallery</small>
+            </span>
+          )}
+          <span className="ed-overlay">
+            <b>{name.trim() || "Item name"}</b>
+            <span>{priceShown}</span>
+          </span>
+          {img && (
+            <span className="ed-change">
+              <Icon name="camera" size={16} /> Change
+            </span>
+          )}
+          {busy && <span className="ed-busy"><span className="spin" /></span>}
+        </label>
+        {pics.length > 0 && (
+          <div className="ed-strip" aria-label="Photos already uploaded">
             {pics.map((p) => (
               <button key={p} className={img === p ? "on" : ""} onClick={() => setImg(p)} aria-label="Use this photo">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={p} alt="" loading="lazy" />
               </button>
             ))}
-            <label>
-              <input type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
-              <span style={{ display: "grid", gap: 4, justifyItems: "center" }}>
-                <Icon name="camera" />
-                Upload
-              </span>
-            </label>
-            <button className={!img ? "on" : ""} onClick={() => setImg("")}>
-              No photo
+            {img && (
+              <button className="none" onClick={() => setImg("")} aria-label="No photo">
+                <Icon name="close" size={18} />
+              </button>
+            )}
+          </div>
+        )}
+
+        <input className="field ed-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={40} placeholder="Name, e.g. Chicken Shawarma" aria-label="Name" />
+
+        {sizes.length === 1 && !multi ? (
+          <div className="ed-price">
+            <span>GH₵</span>
+            <input className="field" inputMode="decimal" value={sizes[0].price} onChange={(e) => setSizes([{ ...sizes[0], price: e.target.value }])} placeholder="Price" aria-label="Price in cedis" />
+            <button
+              className="link"
+              onClick={() => {
+                setMulti(true);
+                setSizes((xs) => (xs.length === 1 && (xs[0].label === "Regular" || !xs[0].label) ? [{ ...xs[0], label: "Small" }, { label: "Big", price: "" }, { label: "Special", price: "" }] : xs));
+              }}
+            >
+              + Add sizes
             </button>
           </div>
-        </div>
-
-        <label className="fieldwrap">
-          <span>Name</span>
-          <input className="field" value={name} onChange={(e) => setName(e.target.value)} maxLength={40} placeholder="e.g. Chicken Shawarma" />
-        </label>
-
-        <div>
-          <p className="label" style={{ marginTop: 0 }}>
-            Section
-          </p>
-          <div className="chips">
-            {CATS.map((c) => (
-              <button key={c} className={`chip ${category === c ? "on" : ""}`} onClick={() => setCategory(c)}>
-                {c}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <label className="fieldwrap">
-          <span>Short description</span>
-          <input className="field" value={desc} onChange={(e) => setDesc(e.target.value)} maxLength={120} placeholder="What's in it, in one line" />
-        </label>
-
-        <div>
-          <p className="label" style={{ marginTop: 0 }}>
-            Sizes and prices (GH₵)
-          </p>
+        ) : (
           <div className="stack-sm">
             {sizes.map((s, i) => (
               <div key={i} className="chiprow">
-                <input className="field" value={s.label} onChange={(e) => setSizes((xs) => xs.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)))} placeholder="Size, e.g. Big" maxLength={16} />
-                <input className="field" inputMode="decimal" value={s.price} onChange={(e) => setSizes((xs) => xs.map((x, j) => (j === i ? { ...x, price: e.target.value } : x)))} placeholder="50" />
+                <input className="field" value={s.label} onChange={(e) => setSizes((xs) => xs.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)))} placeholder="Size" maxLength={16} />
+                <input className="field" inputMode="decimal" value={s.price} onChange={(e) => setSizes((xs) => xs.map((x, j) => (j === i ? { ...x, price: e.target.value } : x)))} placeholder="GH₵" />
                 <button className="iconbtn sm" disabled={sizes.length === 1} onClick={() => setSizes((xs) => xs.filter((_, j) => j !== i))} aria-label="Remove size">
                   <Icon name="trash" size={18} />
                 </button>
@@ -342,30 +366,41 @@ function ItemEditor({ item, photos, onClose, onSaved }: { item: Item | null; pho
             ))}
             {sizes.length < 5 && (
               <button className="link" onClick={() => setSizes((xs) => [...xs, { label: "", price: "" }])}>
-                <Icon name="plus" size={18} /> Add a size
+                <Icon name="plus" size={18} /> Another size
               </button>
             )}
           </div>
+        )}
+
+        <div className="chips" aria-label="Section">
+          {CATS.map((x) => (
+            <button key={x} className={`chip ${category === x ? "on" : ""}`} onClick={() => setCategory(x)}>
+              {x}
+            </button>
+          ))}
         </div>
 
-        <div>
-          <p className="label" style={{ marginTop: 0 }}>
-            Card colour
-          </p>
-          <div className="row">
-            {TINTS.map((t) => (
-              <button key={t} className={`t-${t}`} onClick={() => setTint(t)} aria-label={t} style={{ width: 44, height: 44, borderRadius: 99, boxShadow: tint === t ? "0 0 0 3px var(--accent)" : "none" }} />
-            ))}
-          </div>
-        </div>
-
+        <details className="ed-more">
+          <summary>
+            More options <small>description, colour, popular</small>
+            <Icon name="down" size={18} />
+          </summary>
+          <div className="stack" style={{ marginTop: 12 }}>
+            <input className="field" value={desc} onChange={(e) => setDesc(e.target.value)} maxLength={120} placeholder="Short description (optional)" aria-label="Short description" />
+            <div className="row">
+              {TINTS.map((t) => (
+                <button key={t} className={`t-${t}`} onClick={() => setTint(t)} aria-label={t} style={{ width: 44, height: 44, borderRadius: 99, boxShadow: tint === t ? "0 0 0 3px var(--accent)" : "none" }} />
+              ))}
+            </div>
         <button className="flagrow" onClick={() => setFeatured((f) => !f)}>
           <span className={`switch ${featured ? "on" : ""}`} />
           <span>
-            <b>Show in “Popular right now”</b>
+            <b>Show in “Most ordered”</b>
             <small>The big swipe cards at the top of the menu.</small>
           </span>
         </button>
+          </div>
+        </details>
 
         {item &&
           (confirmRemove ? (

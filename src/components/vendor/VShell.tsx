@@ -7,7 +7,7 @@ import { Logo } from "../Logo";
 import { ToastProvider } from "../Toast";
 import { OfflineSync } from "./OfflineSync";
 
-export type VTab = "home" | "queue" | "new" | "scan" | "menu" | "today" | "customers";
+export type VTab = "home" | "queue" | "new" | "scan" | "menu" | "today" | "customers" | "qr";
 
 export interface Me {
   name: string;
@@ -25,6 +25,7 @@ const MORE: { k: VTab; href: string; icon: string; long: string }[] = [
   { k: "menu", href: "/v/menu", icon: "menu", long: "Menu & sold out" },
   { k: "today", href: "/v/today", icon: "chart", long: "Today & close" },
   { k: "customers", href: "/v/customers", icon: "people", long: "Credit" },
+  { k: "qr", href: "/v/qr", icon: "qr", long: "Your QR code" },
 ];
 
 /** Staff app frame: side rail on desktop, bottom tabs on phones. */

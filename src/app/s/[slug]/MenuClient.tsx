@@ -48,6 +48,8 @@ export function MenuClient({ menu, home = false }: { menu: MenuSnapshot; home?: 
   const [last, setLast] = useState<LastOrder | null>(null);
   const [active, setActive] = useState<LastOrder | null>(null);
   const [cat, setCat] = useState("");
+  const [q, setQ] = useState("");
+  const [savedOnly, setSavedOnly] = useState(false);
   const [bump, setBump] = useState(0);
 
   const canOrder = b.isOpen && !b.qrOrdersPaused;
@@ -200,9 +202,27 @@ export function MenuClient({ menu, home = false }: { menu: MenuSnapshot; home?: 
             )}
 
 
-            {popular.length > 0 && <HeroCards items={popular} canOrder={canOrder} qtyOf={qtyOf} onOpen={open} onAdd={quickAdd} />}
+            {popular.length > 0 && !q && !savedOnly && <HeroCards items={popular} canOrder={canOrder} qtyOf={qtyOf} onOpen={open} onAdd={quickAdd} />}
+
+            <label className="msearch">
+              <Icon name="search" size={20} />
+              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search shawarma, fries, drinks…" aria-label="Search the menu" enterKeyHint="search" />
+              {q && (
+                <button onClick={() => setQ("")} aria-label="Clear search">
+                  <Icon name="close" size={18} />
+                </button>
+              )}
+            </label>
 
             <nav className="cats" data-tour="cats" aria-label="Menu sections">
+              {hearts.length > 0 && (
+                <button className={`cat-chip saved ${savedOnly ? "on" : ""}`} onClick={() => setSavedOnly((v) => !v)} aria-pressed={savedOnly}>
+                  <span className="cat-pic heart-pic">
+                    <Icon name="heart" size={20} filled />
+                  </span>
+                  <span>Saved</span>
+                </button>
+              )}
               {cats.map((c) => {
                 const pic = menu.items.find((i) => i.category === c && i.imageUrl);
                 return (
@@ -211,6 +231,8 @@ export function MenuClient({ menu, home = false }: { menu: MenuSnapshot; home?: 
                     className={`cat-chip ${cat === c ? "on" : ""}`}
                     onClick={() => {
                       setCat(c);
+                      setQ("");
+                      setSavedOnly(false);
                       document.getElementById(`cat-${c}`)?.scrollIntoView({ behavior: "smooth" });
                     }}
                   >
@@ -223,7 +245,11 @@ export function MenuClient({ menu, home = false }: { menu: MenuSnapshot; home?: 
 
 
             {cats.map((c) => {
-              const list = menu.items.filter((i) => i.category === c);
+              const needle = q.trim().toLowerCase();
+              const list = menu.items.filter(
+                (i) => i.category === c && (!savedOnly || hearts.includes(i.id)) && (!needle || i.name.toLowerCase().includes(needle) || i.category.toLowerCase().includes(needle)),
+              );
+              if (!list.length) return null;
               return (
                 <section key={c} id={`cat-${c}`} className="cat-sec">
                   <div className="cat-head">
@@ -239,6 +265,11 @@ export function MenuClient({ menu, home = false }: { menu: MenuSnapshot; home?: 
               );
             })}
 
+            {(q || savedOnly) && !menu.items.some((i) => (!savedOnly || hearts.includes(i.id)) && (!q.trim() || i.name.toLowerCase().includes(q.trim().toLowerCase()) || i.category.toLowerCase().includes(q.trim().toLowerCase()))) && (
+              <p className="msearch-empty">
+                Nothing matches “{q}”. <button className="link" onClick={() => { setQ(""); setSavedOnly(false); }}>Show the whole menu</button>
+              </p>
+            )}
           </div>
 
         </div>

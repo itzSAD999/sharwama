@@ -246,11 +246,17 @@ export function ReceiptClient({ initial, token }: { initial: ReceiptView; token:
           <div className="rc-side stack">
             {r.status !== "ready" && !closed && qrCard()}
             <div className="rc-links">
-              <Link href="/">Order again</Link>
+              <Link href="/">
+                <Icon name="repeat" size={18} /> Order again
+              </Link>
               <a href={wa} target="_blank" rel="noreferrer">
-                Share
+                <Icon name="share" size={18} /> Share
               </a>
-              {b.phone && <a href={`tel:${b.phone}`}>Call the stand</a>}
+              {b.phone && (
+                <a href={`tel:${b.phone}`}>
+                  <Icon name="phone" size={18} /> Call the stand
+                </a>
+              )}
             </div>
             <p className="small muted" style={{ textAlign: "center" }}>
               Problem with your order? Show this receipt at the stand.

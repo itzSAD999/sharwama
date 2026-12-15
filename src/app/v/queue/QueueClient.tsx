@@ -6,6 +6,7 @@ import { Icon } from "@/components/Icon";
 import { FilterBar, matches } from "@/components/vendor/Filters";
 import { useToast } from "@/components/Toast";
 import { CancelSheet, HandoverSheet, OrderItems, PaySheet } from "@/components/vendor/Sheets";
+import { PayList } from "@/components/vendor/PayList";
 import { ago, api, ApiError, timeHM } from "@/lib/client";
 import { cedis } from "@/lib/money";
 import type { OrderStatus } from "@/lib/types";
@@ -33,6 +34,7 @@ export function QueueClient({ initial }: { initial: VendorOrder[] }) {
   const [sel, setSel] = useState<string[]>([]);
   const [now, setNow] = useState<number | null>(null);
   const [pay, setPay] = useState<VendorOrder | null>(null);
+  const [payList, setPayList] = useState(false);
   const [cancel, setCancel] = useState<VendorOrder | null>(null);
   const [hand, setHand] = useState<VendorOrder | null>(null);
   const [sound, setSound] = useState(true);
@@ -160,6 +162,14 @@ export function QueueClient({ initial }: { initial: VendorOrder[] }) {
             {orders.filter((o) => ["queued", "preparing", "ready", "awaiting_payment"].includes(o.status)).length} open · {collectedToday} handed over today
           </p>
         </div>
+        {(() => {
+          const n = orders.filter((o) => o.status === "awaiting_payment" && o.paymentStatus !== "paid").length;
+          return n > 0 ? (
+            <button className="btn btn-light btn-sm paybtn" onClick={() => setPayList(true)}>
+              <Icon name="cash" size={18} /> Take payments <span className="n">{n}</span>
+            </button>
+          ) : null;
+        })()}
         <button className="iconbtn" onClick={() => setSound((s) => !s)} aria-label={sound ? "Mute new-order sound" : "Turn sound on"} style={sound ? undefined : { opacity: 0.5 }}>
           <Icon name="sound" />
         </button>
@@ -309,6 +319,7 @@ export function QueueClient({ initial }: { initial: VendorOrder[] }) {
           }}
         />
       )}
+      {payList && <PayList orders={orders} onClose={() => setPayList(false)} onPaid={upsert} />}
       {cancel && (
         <CancelSheet
           order={cancel}

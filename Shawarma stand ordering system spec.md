@@ -341,7 +341,7 @@ Each journey below is one path through the system, step by step, with who acts. 
 | Fake or forged online payment | Trust only the Moolre webhook: check X-Moolre-Signature and the source IP, confirm with the status API, check the amount matches, ignore repeated event\_ids | Server route, unique `event_id` |
 | Screenshot reused for a second pickup | `collected` can be set only once | State machine |
 | Guessing someone's code | Code alone never releases food. Needs the receipt token, or code + last 4 / name. | Verify endpoint |
-| Spam QR orders | Nothing cooks until paid or accepted. Unpaid orders expire after 10 minutes. At most 2 open orders per phone/device. Rate limit per IP. | Status rules, scheduled job, API limits |
+| Spam QR orders | Nothing cooks until paid or accepted. Unpaid orders expire after 10 minutes. At most 5 unpaid orders waiting per phone/device (paid orders are never limited). Rate limit per IP. | Status rules, scheduled job, API limits |
 | QR sticker swapped for a scammer's | Laminated sticker checked daily. The menu page shows the business name and merchant ID, which also appear on a printed sign at the stand. | Physical check, UI |
 | Staff not recording cash orders, or deleting them | No hard deletes, cancel needs a reason, full audit log, daily cash close | `order_events`, `day_closes` |
 | Lost or stolen vendor phone | PIN on the app, short sessions, owner can sign out all devices | Auth |
