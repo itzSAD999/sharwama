@@ -59,6 +59,11 @@ function Login() {
       <p className="muted">
         Stand: <b style={{ color: "#fff" }}>{slug}</b>
       </p>
+      {process.env.NEXT_PUBLIC_DEMO_PIN && (
+        <p className="demo-pin">
+          Demo PIN: <b>{process.env.NEXT_PUBLIC_DEMO_PIN}</b>
+        </p>
+      )}
       <div className={`pindots ${shake ? "shake" : ""}`}>
         {[0, 1, 2, 3].map((i) => (
           <i key={i} className={i < pin.length ? "on" : ""} />

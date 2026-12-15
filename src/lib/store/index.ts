@@ -48,7 +48,7 @@ import { DATA_DIR } from "../dataDir";
 import { cedis } from "../money";
 import { vendorView } from "../views";
 
-const STORE_VERSION = 15;
+const STORE_VERSION = 16;
 
 interface State {
   version: number;

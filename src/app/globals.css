@@ -1549,3 +1549,5 @@ textarea.field { padding: 14px 18px; min-height: 88px; resize: vertical; }
 .dash-tip .grow { display: grid; gap: 2px; flex: 1; min-width: 0; }
 .dash-tip b { font-size: 15px; }
 .dash-tip small { font-size: 13px; color: #c9d4b8; }
+.demo-pin { margin: 8px auto 0; padding: 6px 14px; border-radius: 99px; background: #1f2a12; border: 1px solid #34461c; color: #c9d4b8; font-size: 14px; width: fit-content; }
+.demo-pin b { color: var(--accent); letter-spacing: .15em; }

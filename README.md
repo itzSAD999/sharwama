@@ -12,7 +12,7 @@ npm run test:sql     # runs the Supabase migration in PGlite and checks the rule
 ```
 
 - Customer menu: `/` (same as `/s/demo`)
-- Staff app: `/v` (dev PINs: owner Ama `1234`, staff Kojo `5678`)
+- Staff app: `/v` (demo PINs: owner Ama `0000`, staff Kojo `5678`)
 
 To test on a phone on the same Wi-Fi, open `http://<your-PC-IP>:3000/`.
 

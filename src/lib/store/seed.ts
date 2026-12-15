@@ -29,9 +29,9 @@ export function seed() {
     },
   ];
 
-  // Dev-only PINs. Owner 1234, staff 5678.
+  // Demo PINs. Owner 0000, staff 5678.
   const staff: Staff[] = [
-    { id: "s0000000-0000-4000-8000-000000000001", businessId: DEMO_BUSINESS_ID, name: "Ama", role: "owner", pinHash: hashPin("1234") },
+    { id: "s0000000-0000-4000-8000-000000000001", businessId: DEMO_BUSINESS_ID, name: "Ama", role: "owner", pinHash: hashPin("0000") },
     { id: "s0000000-0000-4000-8000-000000000002", businessId: DEMO_BUSINESS_ID, name: "Kojo", role: "staff", pinHash: hashPin("5678") },
   ];
 
