@@ -815,6 +815,23 @@ function norm(s: string) {
 }
 
 /** Hand over. Re-verifies the proof on the server: the code alone never releases food. */
+/**
+ * Walk-in, paid, food handed over at the counter in the same moment (one person
+ * serving). Still walks every step of the state machine, so each is logged.
+ */
+export function serveNow(businessId: string, orderId: string, actor: Actor, now = new Date()): Order {
+  let o = findOrder(businessId, orderId);
+  if (o.source !== "walk_in") throw new OrderError("not_allowed", "Only walk-ins are handed over on the spot.");
+  const events: OrderEvent[] = [];
+  for (const to of ["preparing", "ready", "collected"] as const) {
+    const t = applyTransition(o, to, { actor, now }, to === "collected" ? { verifiedBy: "at_counter" } : {});
+    o = t.order;
+    events.push(t.event);
+  }
+  replaceOrder(o, events);
+  return o;
+}
+
 export function collectOrder(businessId: string, orderId: string, proof: PickupProof, actor: Actor, now = new Date()): Order {
   const order = findOrder(businessId, orderId);
   let method: string;

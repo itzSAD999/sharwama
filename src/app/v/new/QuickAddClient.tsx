@@ -33,7 +33,7 @@ export function QuickAddClient({ menu, businessName, preselect }: { menu: AdminM
   const [done, setDone] = useState<{ order: VendorOrder; receiptPath: string } | null>(null);
   const [payOther, setPayOther] = useState<VendorOrder | null>(null);
   // Walk-ins: the form clears at once for the next customer; the code stays big here.
-  const [saved, setSaved] = useState<{ id: string; dayCode: string; paid: boolean; total: number; offline?: boolean } | null>(null);
+  const [saved, setSaved] = useState<{ id: string; dayCode: string; paid: boolean; total: number; offline?: boolean; served?: boolean } | null>(null);
   const { busy, err, run, setErr } = useBusy();
 
   const cats = ["All", ...new Set(menu.items.map((i) => i.category))];
@@ -82,9 +82,10 @@ export function QuickAddClient({ menu, businessName, preselect }: { menu: AdminM
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [preselect]);
 
-  async function save() {
+  async function save(servedNow = false) {
     setErr("");
     const body = {
+      servedNow,
       source,
       lines: lines.map((l) => ({ variantId: l.variantId, qty: l.qty, modifierIds: l.modifierIds, note: l.note })),
       customerName: name,
@@ -116,7 +117,7 @@ export function QuickAddClient({ menu, businessName, preselect }: { menu: AdminM
     } else if (r.order.source === "phone") {
       setDone(r);
     } else {
-      setSaved({ id: r.order.id, dayCode: r.order.dayCode, paid: r.order.paymentStatus === "paid", total: r.order.totalPesewas });
+      setSaved({ id: r.order.id, dayCode: r.order.dayCode, paid: r.order.paymentStatus === "paid", total: r.order.totalPesewas, served: r.order.status === "collected" });
       reset();
     }
   }
@@ -164,7 +165,7 @@ export function QuickAddClient({ menu, businessName, preselect }: { menu: AdminM
           {saved && (
             <div className="saved" key={saved.id} role="status">
               <span>
-                <small>{saved.offline ? "Saved on this phone · syncs when data returns" : "Saved · say it and write it down"}</small>
+                <small>{saved.offline ? "Saved on this phone · syncs when data returns" : saved.served ? "Saved and handed over" : "Saved · say it and write it down"}</small>
                 <b>{saved.dayCode}</b>
               </span>
               <span className="r">
@@ -263,9 +264,14 @@ export function QuickAddClient({ menu, businessName, preselect }: { menu: AdminM
               {err}
             </p>
           )}
-          <button className="btn btn-lime btn-block btn-lg" style={{ marginTop: 16 }} disabled={!ok} onClick={save}>
+          <button className="btn btn-lime btn-block btn-lg" style={{ marginTop: 16 }} disabled={!ok} onClick={() => save()}>
             {busy ? <span className="spin" /> : `Save order · ${cedis(total)}`}
           </button>
+          {source === "walk_in" && (payc === "cash" || payc === "momo_manual") && (
+            <button className="link served" disabled={!ok} onClick={() => save(true)}>
+              Paid and handed over now
+            </button>
+          )}
         </aside>
       </div>
 

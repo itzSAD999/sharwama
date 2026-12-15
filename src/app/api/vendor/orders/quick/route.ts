@@ -1,6 +1,6 @@
 import { handle, requireVendor } from "@/lib/api";
 import { OrderError } from "@/lib/orders/machine";
-import { createOrder, type CartLine } from "@/lib/store";
+import { createOrder, serveNow, type CartLine } from "@/lib/store";
 import { vendorView } from "@/lib/views";
 
 // Quick Add (journeys D and E): phone and walk-in orders go straight to the queue.
@@ -17,6 +17,8 @@ export async function POST(req: Request) {
       paid?: { method: "cash" | "momo_manual"; momoTxnLast4?: string } | null;
       note?: string;
       offline?: { code?: string; clientId?: string; createdAt?: string };
+      /** Walk-in paid and handed the food right away. */
+      servedNow?: boolean;
     };
     if (b.source !== "phone" && b.source !== "walk_in") throw new OrderError("bad_source", "Pick phone or walk-in.");
     const str = (v: unknown) => (typeof v === "string" ? v : "");
@@ -42,7 +44,8 @@ export async function POST(req: Request) {
       new Date(),
       { actor: s.staffId, role: s.role },
     );
+    const done = b.servedNow === true && b.source === "walk_in" && order.paymentStatus === "paid" && order.status === "queued" ? serveNow(s.businessId, order.id, s.staffId) : order;
     // The receipt link is handed back once, so she can WhatsApp it to the caller.
-    return { order: vendorView(order), receiptPath: `/r/${order.id}?t=${order.receiptToken}` };
+    return { order: vendorView(done), receiptPath: `/r/${order.id}?t=${order.receiptToken}` };
   });
 }

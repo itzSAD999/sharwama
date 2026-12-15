@@ -52,7 +52,9 @@ export function MenuClient({ menu, home = false }: { menu: MenuSnapshot; home?: 
 
   const canOrder = b.isOpen && !b.qrOrdersPaused;
   const cats = useMemo(() => [...new Set(menu.items.map((i) => i.category))].sort((a, z) => rank(a) - rank(z) || a.localeCompare(z)), [menu]);
-  const popular = menu.items.filter((i) => i.isFeatured);
+  const { hearts } = useHearts();
+  // "Most ordered" row: your favourites first, then the stand's popular items.
+  const popular = menu.items.filter((i) => i.isFeatured || hearts.includes(i.id));
   const count = lines.reduce((t, l) => t + l.qty, 0);
   const subtotal = lines.reduce((t, l) => t + linePrice(menu, l).total, 0);
 
@@ -338,37 +340,82 @@ export function MenuClient({ menu, home = false }: { menu: MenuSnapshot; home?: 
 
 /* ---------------- Product cards (reference style) ---------------- */
 
+/* Favourites (the heart): kept on this phone. */
+const HEARTS = "sv_hearts";
+function readHearts(): string[] {
+  try {
+    return JSON.parse(localStorage.getItem(HEARTS) ?? "[]");
+  } catch {
+    return [];
+  }
+}
+function useHearts() {
+  const [h, setH] = useState<string[]>([]);
+  useEffect(() => {
+    setH(readHearts());
+    const on = () => setH(readHearts());
+    window.addEventListener("sv-hearts", on);
+    return () => window.removeEventListener("sv-hearts", on);
+  }, []);
+  const toggle = (id: string) => {
+    const next = readHearts().includes(id) ? readHearts().filter((x) => x !== id) : [...readHearts(), id];
+    localStorage.setItem(HEARTS, JSON.stringify(next));
+    window.dispatchEvent(new Event("sv-hearts"));
+  };
+  return { hearts: h, toggle };
+}
+
 function SnackCard({ it, q, canOrder, onOpen, onAdd, hero, behind }: { it: Item; q: number; canOrder: boolean; onOpen: (it: Item) => void; onAdd: (it: Item) => void; hero?: boolean; behind?: boolean }) {
+  const { hearts, toggle } = useHearts();
+  const loved = hearts.includes(it.id);
   const from = Math.min(...it.variants.map((v) => v.pricePesewas));
   const sizes = it.variants.length > 1 ? it.variants.map((v) => v.label).join(" · ") : "";
+  const tag = !it.isAvailable ? { icon: "close", text: "Sold out" } : it.isFeatured ? { icon: "flame", text: "Popular" } : null;
   return (
-    <article className={`snack t-${it.tint} ${hero ? "hero" : ""} ${behind ? "behind" : ""} ${!it.isAvailable ? "sold" : ""}`}>
+    <article className={`pc t-${it.tint} ${hero ? "hero" : ""} ${behind ? "behind" : ""} ${!it.isAvailable ? "sold" : ""}`}>
       <button className="hit" onClick={() => onOpen(it)} aria-label={`${it.name}, from ${cedis(from)}`} />
-      <div className="snack-text">
-        <h3>{it.name}</h3>
-        {(!it.isAvailable || sizes) && <span className="snack-tag">{it.isAvailable ? sizes : "Sold out"}</span>}
+      <div className="pc-top">
+        <div className="pc-text">
+          {tag && (
+            <span className="pc-tag">
+              <Icon name={tag.icon} size={14} /> {tag.text}
+            </span>
+          )}
+          <h3>{it.name}</h3>
+          <p className="pc-meta">
+            {it.category}
+            {sizes && <> · {sizes}</>}
+          </p>
+        </div>
+        <button className={`pc-heart ${loved ? "on" : ""}`} onClick={() => toggle(it.id)} aria-pressed={loved} aria-label={loved ? `Remove ${it.name} from favourites` : `Save ${it.name} as a favourite`}>
+          <Icon name="heart" size={20} filled={loved} />
+        </button>
       </div>
-      <div className="snack-pic">
-        <Dish item={{ ...it, tint: "none" }} className="snack-photo" eager={hero} />
-        {q > 0 && <span className="snack-q">{q} in order</span>}
-        <span className="snack-price">
+      <div className="pc-pic">
+        <Dish item={{ ...it, tint: "none" }} className="pc-photo" eager={hero} />
+        {q > 0 && <span className="pc-q">{q} in order</span>}
+      </div>
+      <div className="pc-bar">
+        <span className="pc-price">
           {it.variants.length > 1 && <small>from</small>}
           {cedis(from)}
         </span>
-        <button className="snack-bag" disabled={!it.isAvailable || !canOrder} onClick={() => onAdd(it)} aria-label={`Add ${it.name}`} data-tour={hero ? "add" : undefined}>
-          <Icon name="plus" size={24} />
+        <button className="pc-add" disabled={!it.isAvailable || !canOrder} onClick={() => onAdd(it)} aria-label={`Add ${it.name}`} data-tour={hero ? "add" : undefined}>
+          <Icon name="plus" size={18} stroke={2.6} /> Add
         </button>
       </div>
     </article>
   );
 }
 
-function HeroCards({ items, canOrder, qtyOf, onOpen, onAdd }: { items: Item[]; canOrder: boolean; qtyOf: (id: string) => number; onOpen: (it: Item) => void; onAdd: (it: Item) => void }) {
+function HeroCards({ items: base, canOrder, qtyOf, onOpen, onAdd }: { items: Item[]; canOrder: boolean; qtyOf: (id: string) => number; onOpen: (it: Item) => void; onAdd: (it: Item) => void }) {
   const row = useRef<HTMLDivElement>(null);
+  const { hearts } = useHearts();
+  const items = [...base].sort((a, b) => Number(hearts.includes(b.id)) - Number(hearts.includes(a.id)));
   const [i, setI] = useState(0);
   const step = () => {
     const r = row.current;
-    const card = r?.querySelector<HTMLElement>(".snack");
+    const card = r?.querySelector<HTMLElement>(".pc");
     return card ? card.offsetWidth + 14 : 1;
   };
   return (

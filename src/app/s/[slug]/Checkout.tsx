@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import { Dish } from "@/components/Dish";
 import { Icon } from "@/components/Icon";
-import { NetLogos } from "@/components/NetLogos";
 import { type CartLine, linePrice } from "@/lib/cart";
 import { api, ApiError, deviceId } from "@/lib/client";
 import { cedis } from "@/lib/money";
@@ -28,6 +27,7 @@ export function Checkout({
   const b = menu.business;
   const [pickup, setPickup] = useState(0);
   const [pay, setPay] = useState<PayMode>("cash");
+  const [details, setDetails] = useState(false);
   const [name, setName] = useState("");
   const [ref, setRef] = useState("");
   const [payer, setPayer] = useState("");
@@ -101,90 +101,75 @@ export function Checkout({
             </div>
             <div className="grow">
               <b>
-                {count} {count === 1 ? "item" : "items"}
+                {count} {count === 1 ? "item" : "items"} · {cedis(subtotal)}
               </b>
-              <div className="small muted">{cedis(subtotal)}</div>
             </div>
             <button className="link" onClick={onEdit}>
               Edit
             </button>
           </div>
 
-          <p className="label">When do you want it?</p>
-          <div className="seg">
-            {[
-              [0, "Now"],
-              [15, "In 15 min"],
-              [30, "In 30 min"],
-            ].map(([m, t]) => (
-              <button key={m} className={pickup === m ? "on" : ""} onClick={() => setPickup(m as number)}>
-                {t}
-              </button>
-            ))}
+          <div className="co-row">
+            <span className="co-k">Ready</span>
+            <div className="co-chips">
+              {[
+                [0, "Now"],
+                [15, "15 min"],
+                [30, "30 min"],
+              ].map(([m, t]) => (
+                <button key={m} className={pickup === m ? "on" : ""} onClick={() => setPickup(m as number)}>
+                  {t}
+                </button>
+              ))}
+            </div>
           </div>
 
-          <p className="label">How will you pay?</p>
-          <div className="stack-sm">
-            <button className={`payopt ${pay === "online" ? "on" : ""}`} disabled={!b.onlinePaymentsEnabled} onClick={() => setPay("online")}>
-              <span className="radio" />
-              <span className="grow">
+          <p className="co-k" style={{ marginTop: 16 }}>Pay with</p>
+          <div className={`paytiles n${b.onlinePaymentsEnabled ? 3 : 2}`}>
+            <button className={`paytile ${pay === "cash" ? "on" : ""}`} onClick={() => setPay("cash")}>
+              <Icon name="cash" size={22} />
+              <b>Cash</b>
+              <small>at the counter</small>
+            </button>
+            <button className={`paytile ${pay === "momo" ? "on" : ""}`} onClick={() => setPay("momo")}>
+              <Icon name="momo" size={22} />
+              <b>MoMo</b>
+              <small>at the counter</small>
+            </button>
+            {b.onlinePaymentsEnabled && (
+              <button className={`paytile ${pay === "online" ? "on" : ""}`} onClick={() => setPay("online")}>
+                <Icon name="bolt" size={22} />
                 <b>Pay now</b>
-                <small>{b.onlinePaymentsEnabled ? `MoMo prompt on your phone · +${cedis(b.onlineFeePesewas)} charge` : "Coming soon"}</small>
-              </span>
-              <NetLogos size={26} />
-            </button>
-            <button className={`payopt ${pay === "cash" ? "on" : ""}`} onClick={() => setPay("cash")}>
-              <span className="radio" />
-              <span className="grow">
-                <b>
-                  Cash at the counter <span className="free">Free</span>
-                </b>
-                <small>Pay when you pick up your code</small>
-              </span>
-            </button>
-            <button className={`payopt ${pay === "momo" ? "on" : ""}`} onClick={() => setPay("momo")}>
-              <span className="radio" />
-              <span className="grow">
-                <b>
-                  MoMo at the counter <span className="free">Free</span>
-                </b>
-                <small>Send to merchant ID {b.momoMerchantId}</small>
-              </span>
-              <NetLogos size={26} />
-            </button>
+                <small>+{cedis(b.onlineFeePesewas)} · cooked at once</small>
+              </button>
+            )}
           </div>
 
           {needsPayer && (
-            <label className="fieldwrap" style={{ marginTop: 16 }}>
-              <span>Number you'll pay from</span>
+            <label className="fieldwrap" style={{ marginTop: 12 }}>
+              <span>{pay === "momo" ? `Your MoMo number · pay merchant ID ${b.momoMerchantId}` : "Your MoMo number"}</span>
               <input className="field" inputMode="tel" autoComplete="tel" placeholder="024 123 4567" value={payer} onChange={(e) => setPayer(e.target.value)} />
-              <small>So she can match your MoMo to this order.</small>
             </label>
           )}
 
-          <p className="label">Your details (optional)</p>
-          <div className="stack-sm">
-            <input className="field" placeholder="Name for pickup" autoComplete="given-name" maxLength={40} value={name} onChange={(e) => setName(e.target.value)} />
-            <input className="field" placeholder="Short reference, e.g. Room 12, Hall 3" maxLength={40} value={ref} onChange={(e) => setRef(e.target.value)} />
-          </div>
+          {details ? (
+            <div className="co-details">
+              <input className="field" placeholder="Name for pickup" autoComplete="given-name" maxLength={40} value={name} onChange={(e) => setName(e.target.value)} />
+              <input className="field" placeholder="Room 12, Hall 3 / For Kofi" maxLength={40} value={ref} onChange={(e) => setRef(e.target.value)} />
+            </div>
+          ) : (
+            <button className="co-add" onClick={() => setDetails(true)}>
+              {name || ref ? (
+                <>
+                  For <b>{[name, ref].filter(Boolean).join(" · ")}</b> · change
+                </>
+              ) : (
+                "+ Add your name or room (optional)"
+              )}
+            </button>
+          )}
 
-          <div style={{ marginTop: 24 }}>
-            <div className="sumrow">
-              <span>Subtotal</span>
-              <span>{cedis(subtotal)}</span>
-            </div>
-            {fee > 0 && (
-              <div className="sumrow">
-                <span>Online charge</span>
-                <span>+{cedis(fee)}</span>
-              </div>
-            )}
-            <div className="totalrow">
-              <span>Total</span>
-              <span className="amt">{cedis(total)}</span>
-            </div>
-          </div>
-          {pay !== "online" && <p className="small muted" style={{ marginTop: 8 }}>We start cooking once you've paid at the counter. Unpaid orders are released after 10 minutes.</p>}
+          {pay !== "online" && <p className="co-foot-note">Pay at the counter within 10 min and we start cooking.</p>}
           {err && (
             <p className="err" style={{ marginTop: 12 }}>
               {err}

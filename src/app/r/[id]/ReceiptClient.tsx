@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { Icon } from "@/components/Icon";
 import { Logo } from "@/components/Logo";
 import { NetLogos } from "@/components/NetLogos";
-import { METHOD_WORD, StatusBadge } from "@/components/Status";
+import { METHOD_WORD } from "@/components/Status";
 import { dateDMY, timeHM } from "@/lib/client";
 import { cedis } from "@/lib/money";
 import type { ReceiptView } from "@/lib/types";
@@ -83,6 +83,13 @@ export function ReceiptClient({ initial, token }: { initial: ReceiptView; token:
   const b = r.business;
   const wa = `https://wa.me/?text=${encodeURIComponent(`My ${b.name} order ${r.dayCode}: ${link}`)}`;
   const closed = ["cancelled", "expired"].includes(r.status);
+  const qrCard = () => (
+    <section className={`qrcard ${r.status === "ready" ? "ready" : "compact"}`}>
+      <b className="h2">{r.status === "ready" ? "Show this at the counter" : "Your receipt QR"}</b>
+      <div className="qr" dangerouslySetInnerHTML={{ __html: qr }} aria-label="Receipt QR code" />
+      <p className="small muted">{r.status === "ready" ? "She scans it and hands over your food." : "Screenshot this page. The QR works once, at pickup."}</p>
+    </section>
+  );
 
   return (
     <>
@@ -104,20 +111,16 @@ export function ReceiptClient({ initial, token }: { initial: ReceiptView; token:
             <section className={`rc-code ${h.tint}`}>
               <p className="lbl">Your pickup code</p>
               <p className="code">{r.dayCode}</p>
-              <StatusBadge status={r.status} />
-              <p className="st" style={{ marginTop: 12 }}>
-                {h.title}
+              <p className="st">{h.title}</p>
+              <p className="st-sub">
+                {h.sub}
+                {r.pickupAt && !closed ? ` Pickup ${timeHM(r.pickupAt)}.` : ""}
               </p>
-              <p className="st-sub">{h.sub}</p>
               {r.status === "collected" && <span className="stamp">Collected {timeHM(r.collectedAt)}</span>}
             </section>
 
             {!closed && (
               <section className="tracker" aria-label="Order progress">
-                <div className="row" style={{ justifyContent: "space-between" }}>
-                  <b>Order progress</b>
-                  {r.pickupAt && <span className="small" style={{ color: "var(--d-muted)" }}>Pickup {timeHM(r.pickupAt)}</span>}
-                </div>
                 <div className="track">
                   <span className="fill" style={{ width: `${(stepIdx / 3) * 75}%` }} />
                   {STEPS.map((s, i) => (
@@ -164,9 +167,19 @@ export function ReceiptClient({ initial, token }: { initial: ReceiptView; token:
               </section>
             )}
 
-            <section className="card">
-              <b className="h2">Your order</b>
-              <div style={{ marginTop: 8 }}>
+            {r.status === "ready" && qrCard()}
+
+            <details className="rc-more">
+              <summary>
+                <span className="grow">
+                  <b>Order details</b>
+                  <small>
+                    {r.items.reduce((t, i) => t + i.qty, 0)} {r.items.reduce((t, i) => t + i.qty, 0) === 1 ? "item" : "items"} · {cedis(r.totalPesewas)} · {r.paymentStatus === "paid" ? `Paid ${r.paymentMethod ? METHOD_WORD[r.paymentMethod].toLowerCase() : ""}` : r.paymentStatus === "refunded" ? "Refunded" : r.paymentStatus === "pending" ? "Payment being checked" : "Not paid yet"}
+                  </small>
+                </span>
+                <Icon name="down" size={20} className="chev" />
+              </summary>
+              <div className="rc-more-body">
                 {r.items.map((i) => (
                   <div className="ritem" key={i.id}>
                     <div>
@@ -179,12 +192,6 @@ export function ReceiptClient({ initial, token }: { initial: ReceiptView; token:
                     <b>{cedis(i.unitPricePesewas * i.qty)}</b>
                   </div>
                 ))}
-              </div>
-              <div style={{ marginTop: 8 }}>
-                <div className="sumrow">
-                  <span>Subtotal</span>
-                  <span>{cedis(r.subtotalPesewas)}</span>
-                </div>
                 {r.onlineFeePesewas > 0 && (
                   <div className="sumrow">
                     <span>Online charge</span>
@@ -195,82 +202,58 @@ export function ReceiptClient({ initial, token }: { initial: ReceiptView; token:
                   <span>Total</span>
                   <span className="amt">{cedis(r.totalPesewas)}</span>
                 </div>
-              </div>
-            </section>
-
-            <section className="card">
-              <b className="h2">Payment</b>
-              <div style={{ marginTop: 4 }}>
-                <div className="kv">
-                  <span>Method</span>
-                  <span>{r.paymentMethod ? METHOD_WORD[r.paymentMethod] : r.momoPayerMasked ? "MoMo at the counter" : "At the counter"}</span>
-                </div>
-                <div className="kv">
-                  <span>Status</span>
-                  <span>{r.paymentStatus === "paid" ? "Paid" : r.paymentStatus === "refunded" ? "Refunded" : r.paymentStatus === "pending" ? "Checking" : "Not paid yet"}</span>
-                </div>
-                {r.paidAt && (
+                <div className="rc-kvs">
                   <div className="kv">
-                    <span>Paid at</span>
-                    <span>{timeHM(r.paidAt)}</span>
+                    <span>Payment</span>
+                    <span>
+                      {r.paymentMethod ? METHOD_WORD[r.paymentMethod] : r.momoPayerMasked ? "MoMo at the counter" : "At the counter"}
+                      {r.paidAt ? ` · ${timeHM(r.paidAt)}` : ""}
+                    </span>
                   </div>
-                )}
-                {r.momoTxnLast4 && (
+                  {r.momoTxnLast4 && (
+                    <div className="kv">
+                      <span>MoMo transaction</span>
+                      <span>••••{r.momoTxnLast4}</span>
+                    </div>
+                  )}
                   <div className="kv">
-                    <span>MoMo transaction</span>
-                    <span>••••{r.momoTxnLast4}</span>
+                    <span>Reference</span>
+                    <span className="num">{r.reference}</span>
                   </div>
-                )}
+                  <div className="kv">
+                    <span>Ordered</span>
+                    <span>
+                      {dateDMY(r.createdAt)}, {timeHM(r.createdAt)}
+                    </span>
+                  </div>
+                  {r.pickupAt && (
+                    <div className="kv">
+                      <span>Pickup</span>
+                      <span>{timeHM(r.pickupAt)}</span>
+                    </div>
+                  )}
+                  {(r.customerName || r.pickupNote) && (
+                    <div className="kv">
+                      <span>For</span>
+                      <span>{[r.customerName, r.pickupNote].filter(Boolean).join(" · ")}</span>
+                    </div>
+                  )}
+                </div>
               </div>
-            </section>
+            </details>
           </div>
 
           <div className="rc-side stack">
-            <section className={`qrcard ${r.status === "ready" ? "ready" : ""}`}>
-              <b className="h2">{r.status === "ready" ? "Show this at the counter" : "Your receipt QR"}</b>
-              <div className="qr" dangerouslySetInnerHTML={{ __html: qr }} aria-label="Receipt QR code" />
-              <p className="small muted">Screenshot this page to save it. The QR works once, at pickup.</p>
-              <a className="btn btn-light btn-block" href={wa} target="_blank" rel="noreferrer">
-                <Icon name="whatsapp" /> Share to WhatsApp
+            {r.status !== "ready" && !closed && qrCard()}
+            <div className="rc-links">
+              <Link href="/">Order again</Link>
+              <a href={wa} target="_blank" rel="noreferrer">
+                Share
               </a>
-            </section>
-
-            <section className="card">
-              <div className="kv">
-                <span>Reference</span>
-                <span className="num">{r.reference}</span>
-              </div>
-              <div className="kv">
-                <span>Ordered</span>
-                <span>
-                  {dateDMY(r.createdAt)}, {timeHM(r.createdAt)}
-                </span>
-              </div>
-              {r.pickupAt && (
-                <div className="kv">
-                  <span>Pickup</span>
-                  <span>{timeHM(r.pickupAt)}</span>
-                </div>
-              )}
-              {r.customerName && (
-                <div className="kv">
-                  <span>Name</span>
-                  <span>{r.customerName}</span>
-                </div>
-              )}
-              {r.pickupNote && (
-                <div className="kv">
-                  <span>Note</span>
-                  <span>{r.pickupNote}</span>
-                </div>
-              )}
-            </section>
-
-            <Link href="/" className="btn btn-block">
-              Order again
-            </Link>
+              {b.phone && <a href={`tel:${b.phone}`}>Call the stand</a>}
+            </div>
             <p className="small muted" style={{ textAlign: "center" }}>
-              Problem with your order? Show this receipt at the stand, or call {b.phone}.
+              Problem with your order? Show this receipt at the stand.
             </p>
           </div>
         </div>
