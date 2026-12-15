@@ -255,7 +255,7 @@ export function QueueClient({ initial }: { initial: VendorOrder[] }) {
                       </span>
                       {o.customerName && <span>{o.customerName}</span>}
                       {o.pickupAt && <span className="warn">Pickup {timeHM(o.pickupAt)}</span>}
-                      {o.paymentStatus === "paid" ? <span>{o.paymentMethod === "credit" ? "On credit" : `Paid ${o.paymentMethod === "cash" ? "cash" : o.paymentMethod === "online" ? "online" : "MoMo"}`}</span> : <span className="bad">Not paid · {cedis(o.totalPesewas)}</span>}
+                      {o.paymentStatus === "paid" ? <span>{o.paymentMethod === "credit" ? "On credit" : `Paid ${o.paymentMethod === "cash" ? "cash" : o.paymentMethod === "online" ? "online" : "MoMo"}`}</span> : <span className="bad">{o.paymentStatus === "pending" ? "Says sent – check your SMS" : "Not paid"} · {cedis(o.totalPesewas)}</span>}
                       {o.momoPayerNumber && o.paymentStatus !== "paid" && <span>MoMo from 0{o.momoPayerNumber.slice(3)}</span>}
                       {flagged && <span className="bad">Waiting 45+ min</span>}
                     </div>

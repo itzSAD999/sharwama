@@ -8,6 +8,13 @@
 import type { Actor, Order, OrderEvent, OrderStatus } from "../types";
 
 export const UNPAID_EXPIRY_MS = 10 * 60 * 1000;
+/** Customer tapped "I've sent it": hold 10 more minutes while her SMS arrives (exception 2). */
+export const PENDING_GRACE_MS = 10 * 60 * 1000;
+
+/** When an unpaid order is released. */
+export function expiresAtMs(order: Pick<Order, "createdAt" | "paymentStatus">): number {
+  return Date.parse(order.createdAt) + UNPAID_EXPIRY_MS + (order.paymentStatus === "pending" ? PENDING_GRACE_MS : 0);
+}
 export const UNCOLLECTED_FLAG_MS = 45 * 60 * 1000;
 
 const ALLOWED: Record<OrderStatus, readonly OrderStatus[]> = {
@@ -58,8 +65,7 @@ export function checkTransition(order: Order, to: OrderStatus, ctx: TransitionCo
   if (to === "expired") {
     if (ctx.actor !== "system") throw new OrderError("not_allowed", "Only the system expires orders.");
     if (order.paymentStatus === "paid") throw new OrderError("not_allowed", "Paid orders never expire.");
-    const age = ctx.now.getTime() - new Date(order.createdAt).getTime();
-    if (age < UNPAID_EXPIRY_MS) throw new OrderError("not_allowed", "Too early to expire.");
+    if (ctx.now.getTime() < expiresAtMs(order)) throw new OrderError("not_allowed", "Too early to expire.");
   }
   if (to === "cancelled" && !ctx.reason?.trim()) {
     throw new OrderError("reason_required", "Give a reason to cancel.");

@@ -37,6 +37,17 @@ export function ReceiptClient({ initial, token }: { initial: ReceiptView; token:
   const [qr, setQr] = useState("");
   const [now, setNow] = useState<number | null>(null);
   const [link, setLink] = useState("");
+  const [sending, setSending] = useState(false);
+
+  async function saySent() {
+    setSending(true);
+    try {
+      const res = await fetch(`/api/receipt/${r.id}/sent`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ t: token }) });
+      if (res.ok) setR(await res.json());
+    } finally {
+      setSending(false);
+    }
+  }
 
   useEffect(() => {
     const url = `${location.origin}/r/${r.id}?t=${token}`;
@@ -132,6 +143,13 @@ export function ReceiptClient({ initial, token }: { initial: ReceiptView; token:
                       Use <b>{r.dayCode}</b> as the reference. {b.momoAccountName && <>Name shows as <b>{b.momoAccountName}</b>.</>}
                     </p>
                     <NetLogos size={26} />
+                    {r.paymentStatus === "pending" ? (
+                      <p className="sent-note">Thanks – the stand is checking for your payment. Your order starts as soon as it arrives.</p>
+                    ) : (
+                      <button className="btn btn-block" style={{ marginTop: 12 }} onClick={saySent} disabled={sending}>
+                        {sending ? <span className="spin" /> : "I've sent the MoMo"}
+                      </button>
+                    )}
                   </>
                 ) : (
                   <p>

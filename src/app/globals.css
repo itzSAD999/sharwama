@@ -1170,3 +1170,4 @@ textarea.field { padding: 14px 18px; min-height: 88px; resize: vertical; }
 .offbar .off-now { color: #ffd166; }
 .offbar .off-err { color: #ff8a8d; }
 .offbar .link { color: #fff; min-height: 0; font-size: 13px; }
+.sent-note { margin-top: 12px; padding: 12px 14px; border-radius: 14px; background: rgba(255,255,255,.7); font-weight: 700; font-size: 15px; }

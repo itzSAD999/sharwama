@@ -86,5 +86,17 @@ const rec = (await one(`select get_receipt($1,$2) r`, [a.id, a.receipt_token])).
 ok(rec?.order?.day_code === "K001" && !("customer_phone" in rec.order) && !("receipt_token" in rec.order), "receipt: right token, no phone numbers or token");
 ok(/permission denied/.test(await err(`select * from orders`) ?? "") || Number((await one(`select count(*) n from orders`)).n) === 0, "customers can't list orders");
 ok(/permission denied/.test(await err(`select transition_order($1,'cancelled','x','y')`, [a.id]) ?? ""), "customers can't change orders");
+await db.exec("reset role");
+const d = await ins(B1, "K004");
+await db.query(`update orders set created_at = now() - interval '15 minutes' where id=$1`, [d.id]);
+await db.exec("set role anon");
+ok((await one(`select customer_says_sent($1,'wrong') r`, [d.id])).r === null, "I've sent: wrong token does nothing");
+const sent = (await one(`select customer_says_sent($1,$2) r`, [d.id, d.receipt_token])).r;
+ok(sent.order.payment_status === "pending" && sent.order.status === "awaiting_payment", "I've sent: pending, still not paid or queued");
+await db.exec("reset role");
+ok(Number((await one(`select expire_unpaid() n`)).n) === 0, "pending order held past 10 min");
+await db.query(`update orders set created_at = now() - interval '21 minutes' where id=$1`, [d.id]);
+ok(Number((await one(`select expire_unpaid() n`)).n) === 1, "pending order released after 20 min with no SMS");
+await db.exec("set role anon");
 ok(/^[A-Za-z0-9_-]{27}$/.test(a.receipt_token), "receipt token is 160-bit and URL-safe");
 console.log(fails ? `${fails} FAILED` : "all passed");

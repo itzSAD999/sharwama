@@ -13,7 +13,7 @@ import {
   OrderError,
   REFERENCE_RE,
   TERMINAL,
-  UNPAID_EXPIRY_MS,
+  expiresAtMs,
   applyTransition,
   formatDayCode,
   makeReference,
@@ -764,7 +764,7 @@ export function expireStale(now = new Date()) {
   const s = db();
   let changed = false;
   for (const o of s.orders) {
-    if (o.status === "awaiting_payment" && o.paymentStatus !== "paid" && now.getTime() - Date.parse(o.createdAt) >= UNPAID_EXPIRY_MS) {
+    if (o.status === "awaiting_payment" && o.paymentStatus !== "paid" && now.getTime() >= expiresAtMs(o)) {
       const t = applyTransition(o, "expired", { actor: "system", now });
       Object.assign(o, t.order);
       s.events.push(t.event);
@@ -864,10 +864,26 @@ export function getReceipt(orderId: string, token: string, now = new Date()): Re
     paidAt: o.paidAt,
     readyAt: o.readyAt,
     collectedAt: o.collectedAt,
-    expiresAt: o.status === "awaiting_payment" ? new Date(Date.parse(o.createdAt) + UNPAID_EXPIRY_MS).toISOString() : null,
+    expiresAt: o.status === "awaiting_payment" ? new Date(expiresAtMs(o)).toISOString() : null,
     items: o.items,
     business: toPublicBusiness(b),
   };
+}
+
+/**
+ * Customer says "I've sent the MoMo" (exception 2). Only flags the order as pending
+ * and gives 10 more minutes: it is never paid until the vendor sees her own SMS.
+ */
+export function customerSaysSent(orderId: string, token: string, now = new Date()): ReceiptView | null {
+  expireStale(now);
+  const o = db().orders.find((x) => x.id === orderId);
+  if (!o || !safeEqual(o.receiptToken, token)) return null;
+  if (o.status === "awaiting_payment" && o.paymentStatus === "unpaid") {
+    o.paymentStatus = "pending";
+    db().events.push({ id: uuid(), businessId: o.businessId, orderId: o.id, actor: "customer", fromStatus: o.status, toStatus: o.status, at: now.toISOString(), meta: { kind: "customer_says_sent" } });
+    save();
+  }
+  return getReceipt(orderId, token, now);
 }
 
 export function getQueue(businessId: string, now = new Date()): Order[] {

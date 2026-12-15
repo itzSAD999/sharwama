@@ -85,6 +85,13 @@ test("expiry: system only, after 10 minutes, never when paid", () => {
   assert.equal(code(() => applyTransition(order(), "expired", ctx("system", later))), "ok");
 });
 
+test("customer said 'I've sent it': held 20 minutes, not 10", () => {
+  const p = order({ paymentStatus: "pending" });
+  assert.equal(code(() => applyTransition(p, "expired", ctx("system", new Date(T0.getTime() + 15 * 60_000)))), "not_allowed");
+  assert.equal(code(() => applyTransition(p, "expired", ctx("system", new Date(T0.getTime() + 20 * 60_000)))), "ok");
+  assert.equal(code(() => applyTransition(p, "queued", ctx())), "not_paid");
+});
+
 test("cancel needs a reason", () => {
   assert.equal(code(() => applyTransition(order(), "cancelled", ctx())), "reason_required");
   assert.equal(applyTransition(order(), "cancelled", ctx("s", T0, "Customer left")).order.cancelReason, "Customer left");

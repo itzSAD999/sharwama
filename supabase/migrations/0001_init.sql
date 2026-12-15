@@ -336,6 +336,7 @@ declare
   now_ts timestamptz := now();
   biz uuid := current_business_id();
   actor text := p_actor;
+  hold interval;
 begin
   select * into o from orders where id = p_order for update;    -- one change at a time
   if not found then raise exception 'not_found: Order not found.' using errcode = 'P0002'; end if;
@@ -362,7 +363,9 @@ begin
   if p_to = 'expired' then
     if actor <> 'system' then raise exception 'not_allowed: Only the system expires orders.' using errcode = 'P0001'; end if;
     if o.payment_status = 'paid' then raise exception 'not_allowed: Paid orders never expire.' using errcode = 'P0001'; end if;
-    if now_ts - o.created_at < interval '10 minutes' then raise exception 'not_allowed: Too early to expire.' using errcode = 'P0001'; end if;
+    -- 10 minutes, or 20 when the customer said "I've sent it" (payment pending).
+    hold := case when o.payment_status = 'pending' then interval '20 minutes' else interval '10 minutes' end;
+    if now_ts - o.created_at < hold then raise exception 'not_allowed: Too early to expire.' using errcode = 'P0001'; end if;
   end if;
   if p_to = 'cancelled' and reason is null then
     raise exception 'reason_required: Give a reason to cancel.' using errcode = 'P0001';
@@ -427,7 +430,8 @@ language plpgsql security definer set search_path = public as $$
 declare r record; n integer := 0;
 begin
   for r in select id from orders
-           where status = 'awaiting_payment' and payment_status <> 'paid' and created_at < now() - interval '10 minutes'
+           where status = 'awaiting_payment' and payment_status <> 'paid'
+             and created_at < now() - case when payment_status = 'pending' then interval '20 minutes' else interval '10 minutes' end
            for update skip locked
   loop
     perform transition_order(r.id, 'expired', 'system');
@@ -450,9 +454,26 @@ language sql stable security definer set search_path = public as $$
   where o.id = p_order and o.receipt_token = p_token
 $$;
 
+-- Customer taps "I've sent the MoMo" (exception 2): flags the order and holds it
+-- 10 more minutes. Never marks it paid: only the vendor does, from her own SMS.
+create or replace function customer_says_sent(p_order uuid, p_token text) returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+declare o orders;
+begin
+  update orders set payment_status = 'pending'
+  where id = p_order and receipt_token = p_token and status = 'awaiting_payment' and payment_status = 'unpaid'
+  returning * into o;
+  if found then
+    insert into order_events (business_id, order_id, actor, from_status, to_status, meta)
+    values (o.business_id, o.id, 'customer', o.status, o.status, jsonb_build_object('kind', 'customer_says_sent'));
+  end if;
+  return get_receipt(p_order, p_token);
+end $$;
+
 -- Postgres lets PUBLIC run new functions; take that away, then grant exactly.
 revoke execute on all functions in schema public from public, anon, authenticated;
 grant execute on function current_business_id(), day_letter(date) to anon, authenticated;
 grant execute on function get_receipt(uuid, text) to anon, authenticated;
+grant execute on function customer_says_sent(uuid, text) to anon, authenticated;
 grant execute on function transition_order(uuid, order_status, text, text, jsonb), mark_paid(uuid, payment_method, text, text) to authenticated;
 -- next_day_code, make_reference and expire_unpaid: server (service role) and pg_cron only.
