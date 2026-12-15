@@ -1342,3 +1342,16 @@ textarea.field { padding: 14px 18px; min-height: 88px; resize: vertical; }
   .prow-txn { flex: 1; width: auto; }
   .prow-go.wide { flex: 1; justify-content: center; }
 }
+
+/* ===== Product card v5: food on a round plate, floating like the reference cut-out ===== */
+.pc { gap: 0; padding: 20px 20px 16px; }
+.pc-pic { display: grid; place-items: center; padding: 18px 0 20px; position: relative; }
+.pc-pic::before { content: ""; position: absolute; width: 74%; aspect-ratio: 1; max-width: 250px; border-radius: 50%; background: radial-gradient(circle, rgba(255,255,255,.75) 0%, rgba(255,255,255,0) 70%); transform: scale(1.25); }
+.pc-photo { position: relative; width: 68%; max-width: 230px; height: auto; aspect-ratio: 1; border-radius: 50%; border: 6px solid #fff; box-shadow: 0 22px 34px -16px rgba(70, 40, 10, .55), 0 2px 0 rgba(0,0,0,.04); background: #fff; overflow: hidden; transition: transform .35s var(--ease); }
+.pc-photo img { border-radius: 50%; }
+.pc:hover .pc-photo { transform: rotate(-6deg) scale(1.03); }
+.pc.hero .pc-photo { width: 72%; max-width: 250px; height: auto; }
+.pc-q { top: 18px; left: auto; right: 0; }
+.pc h3 { font-size: 24px; }
+.pc-meta { font-size: 14px; }
+@media (min-width: 720px) { .pc-photo { height: auto; } }

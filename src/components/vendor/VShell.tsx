@@ -62,7 +62,7 @@ export function VShell({ me, on, title, sub, back, actions, children }: { me: Me
             </Link>
           ))}
           <Link href="/v#manage" className={`more-tab ${moreOn ? "on" : ""}`} style={{}}>
-            <Icon name="menu" />
+            <Icon name="burger" />
             <span className="lbl-short">More</span>
           </Link>
           <div className="sep" />

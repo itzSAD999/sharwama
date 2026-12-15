@@ -19,6 +19,7 @@ import {
   House,
   LogOut,
   MapPin,
+  Menu,
   Minus,
   Pause,
   Pencil,
@@ -90,6 +91,7 @@ const L: Record<string, LucideIcon> = {
   timer: Timer,
   qr: QrCode,
   repeat: RotateCcw,
+  burger: Menu,
 };
 
 export function Icon({ name, size = 22, stroke = 2.2, className, filled }: { name: string; size?: number; stroke?: number; className?: string; filled?: boolean }) {

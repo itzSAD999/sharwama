@@ -48,7 +48,7 @@ export function SiteHeader({ on, children, onTour }: { on?: Page; children?: Rea
           </Link>
         )}
         <button className="iconbtn sm burger" onClick={() => setOpen(true)} aria-label="Open menu" aria-expanded={open}>
-          <Icon name="menu" size={20} />
+          <Icon name="burger" size={20} />
         </button>
       </div>
 
