@@ -125,7 +125,7 @@ export function ReceiptClient({ initial, token }: { initial: ReceiptView; token:
                   <span className="fill" style={{ width: `${(stepIdx / 3) * 75}%` }} />
                   {STEPS.map((s, i) => (
                     <div key={s} className={`tstep ${i <= stepIdx ? "done" : ""} ${i === stepIdx ? "now" : ""}`}>
-                      <i>{i < stepIdx || r.status === "collected" ? "✓" : i + 1}</i>
+                      <i>{i < stepIdx || r.status === "collected" ? <Icon name="check" size={16} stroke={3} /> : i + 1}</i>
                       {s}
                     </div>
                   ))}

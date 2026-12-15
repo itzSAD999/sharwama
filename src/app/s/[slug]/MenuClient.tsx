@@ -400,7 +400,7 @@ function SnackCard({ it, q, canOrder, onOpen, onAdd, hero, behind }: { it: Item;
   const { hearts, toggle } = useHearts();
   const loved = hearts.includes(it.id);
   const from = Math.min(...it.variants.map((v) => v.pricePesewas));
-  const sizes = it.variants.length > 1 ? it.variants.map((v) => v.label).join(" · ") : "";
+  const sizes = it.variants.length > 1 ? `${it.variants.length} sizes` : "";
   const tag = !it.isAvailable ? { icon: "close", text: "Sold out" } : it.isFeatured ? { icon: "flame", text: "Popular" } : null;
   return (
     <article className={`pc t-${it.tint} ${hero ? "hero" : ""} ${behind ? "behind" : ""} ${!it.isAvailable ? "sold" : ""}`}>
@@ -432,7 +432,7 @@ function SnackCard({ it, q, canOrder, onOpen, onAdd, hero, behind }: { it: Item;
           {cedis(from)}
         </span>
         <button className="pc-add" disabled={!it.isAvailable || !canOrder} onClick={() => onAdd(it)} aria-label={`Add ${it.name}`} data-tour={hero ? "add" : undefined}>
-          <Icon name="plus" size={18} stroke={2.6} /> Add
+          <Icon name="plus" size={18} stroke={2.6} /> <span>Add<span className="long"> to order</span></span>
         </button>
       </div>
     </article>

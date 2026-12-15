@@ -37,12 +37,33 @@ export function AtMark({ size = 32 }: { size?: number }) {
   );
 }
 
+/**
+ * Official logos: put the networks' own artwork (from their merchant kits) in
+ * public/brands as mtn-momo.png, telecel-cash.png and at-money.png and set
+ * NEXT_PUBLIC_BRAND_LOGOS=1. Until then the drawn badges above are shown.
+ */
+const OFFICIAL = process.env.NEXT_PUBLIC_BRAND_LOGOS === "1";
+const FILES = [
+  ["mtn-momo.png", "MTN MoMo"],
+  ["telecel-cash.png", "Telecel Cash"],
+  ["at-money.png", "AT Money"],
+] as const;
+
 export function NetLogos({ size = 28 }: { size?: number }) {
   return (
     <span className="netlogos" aria-label="MTN MoMo, Telecel Cash and AT Money accepted">
-      <MtnMark size={size} />
-      <TelecelMark size={size} />
-      <AtMark size={size} />
+      {OFFICIAL ? (
+        FILES.map(([file, label]) => (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img key={file} src={`/brands/${file}`} alt={label} height={size} style={{ height: size, width: "auto", borderRadius: 6 }} />
+        ))
+      ) : (
+        <>
+          <MtnMark size={size} />
+          <TelecelMark size={size} />
+          <AtMark size={size} />
+        </>
+      )}
     </span>
   );
 }
