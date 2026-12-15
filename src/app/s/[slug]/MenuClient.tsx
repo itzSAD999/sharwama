@@ -593,20 +593,29 @@ export function ItemSheet({
   return (
     <>
       <div className="scrim" onClick={onClose} />
-      <div className="sheet" role="dialog" aria-label={item.name}>
+      <div className={`sheet ${dark ? "" : "isheet"}`} role="dialog" aria-label={item.name}>
         <div className="grab" />
         <div className="sheet-body">
-          <div style={{ position: "relative" }}>
-            <Dish item={item} className="sheet-photo" eager />
-            <button className="iconbtn sm" style={{ position: "absolute", top: 12, right: 12 }} onClick={onClose} aria-label="Close">
-              <Icon name="close" size={18} />
-            </button>
-          </div>
+          {dark ? (
+            <div style={{ position: "relative" }}>
+              <Dish item={item} className="sheet-photo" eager />
+              <button className="iconbtn sm" style={{ position: "absolute", top: 12, right: 12 }} onClick={onClose} aria-label="Close">
+                <Icon name="close" size={18} />
+              </button>
+            </div>
+          ) : (
+            <div className={`is-hero t-${item.tint}`}>
+              <Dish item={{ ...item, tint: "none" }} className="is-photo" eager cutout />
+              <button className="is-close" onClick={onClose} aria-label="Close">
+                <Icon name="close" size={20} />
+              </button>
+            </div>
+          )}
           <div className="item-title">
             <h2>{item.name}</h2>
             <span className="amt">{cedis(unit)}</span>
           </div>
-          <p className="item-desc">{item.description}</p>
+          {item.description && <p className="item-desc">{item.description}</p>}
 
           {item.variants.length > 1 && (
             <>
@@ -668,7 +677,7 @@ export function ItemSheet({
               onSave({ variantId, qty, modifierIds: mods, note: note.trim() });
             }}
           >
-            {edit ? "Save" : "Add"} · {cedis(unit * qty)}
+            {edit ? "Save changes" : "Add to order"} · {cedis(unit * qty)}
           </button>
         </div>
       </div>
