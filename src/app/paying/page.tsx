@@ -3,12 +3,13 @@ import { notFound } from "next/navigation";
 import { CashMark, NetLogos } from "@/components/NetLogos";
 import { SiteFooter, SiteHeader } from "@/components/site/SiteHeader";
 import { cedis } from "@/lib/money";
-import { getMenu } from "@/lib/store";
+import { getMenu, syncIn } from "@/lib/store";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Paying · Shawarma Girls" };
 
-export default function PayingPage() {
+export default async function PayingPage() {
+  await syncIn();
   const menu = getMenu(process.env.DEFAULT_STAND ?? "demo");
   if (!menu) notFound();
   const b = menu.business;

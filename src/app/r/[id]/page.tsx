@@ -1,4 +1,4 @@
-import { getReceipt } from "@/lib/store";
+import { getReceipt, syncIn } from "@/lib/store";
 import { ReceiptClient } from "./ReceiptClient";
 
 export const dynamic = "force-dynamic";
@@ -13,6 +13,7 @@ export default async function ReceiptPage({
 }) {
   const { id } = await params;
   const { t = "" } = await searchParams;
+  await syncIn();
   const r = getReceipt(id, t);
   if (!r) {
     return (

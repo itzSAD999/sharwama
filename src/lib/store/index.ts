@@ -45,6 +45,7 @@ import { safeEqual, verifyPin } from "./pin";
 import { seed } from "./seed";
 import { demoHistory } from "./history";
 import { DATA_DIR } from "../dataDir";
+import { remoteLoad, remoteOn, remotePutFile, remoteRev, remoteSave } from "./remote";
 import { cedis } from "../money";
 import { vendorView } from "../views";
 
@@ -52,6 +53,8 @@ const STORE_VERSION = 16;
 
 interface State {
   version: number;
+  /** Uploaded photo names, so a shared (hosted) store can list them. */
+  uploads?: string[];
   businesses: Business[];
   staff: Staff[];
   menuItems: MenuItem[];
@@ -67,7 +70,7 @@ interface State {
 }
 
 const FILE = path.join(DATA_DIR, "dev-store.json");
-const g = globalThis as unknown as { __store?: State };
+const g = globalThis as unknown as { __store?: State; __rev?: number; __dirty?: boolean; __pendingFiles?: [string, Uint8Array][] };
 
 function fresh(): State {
   const base = seed();
@@ -87,6 +90,12 @@ function fresh(): State {
 
 function db(): State {
   if (g.__store?.version === STORE_VERSION) return g.__store;
+  if (remoteOn) {
+    // syncIn() normally loads it first; this is only a safety net.
+    g.__store = fresh();
+    g.__dirty = true;
+    return g.__store;
+  }
   try {
     const s = JSON.parse(fs.readFileSync(FILE, "utf8")) as State;
     // Demo data only: a store from an older build is simply reset.
@@ -99,8 +108,50 @@ function db(): State {
 }
 
 function save() {
+  if (remoteOn) {
+    g.__dirty = true;
+    return;
+  }
   fs.mkdirSync(path.dirname(FILE), { recursive: true });
   fs.writeFileSync(FILE, JSON.stringify(g.__store, null, 1));
+}
+
+/**
+ * Hosted demo only (shared Redis): bring this server up to date before a request.
+ * A tiny version check first; the data itself is fetched only when it changed.
+ */
+export async function syncIn(): Promise<void> {
+  if (!remoteOn) return;
+  const rev = await remoteRev();
+  if (g.__store && rev === g.__rev && !g.__dirty) return;
+  if (rev > 0 && rev !== g.__rev) {
+    const got = await remoteLoad();
+    if (got) {
+      const st = JSON.parse(got.json) as State;
+      if (st.version === STORE_VERSION) {
+        g.__store = st;
+        g.__rev = got.rev;
+        g.__dirty = false;
+        return;
+      }
+    }
+  }
+  if (!g.__store || g.__store.version !== STORE_VERSION || rev === 0) {
+    g.__store = fresh();
+    g.__dirty = true;
+    await syncOut();
+  }
+}
+
+/** Hosted demo only: after a request, save what changed for every server to see. */
+export async function syncOut(): Promise<void> {
+  if (!remoteOn) return;
+  const files = g.__pendingFiles ?? [];
+  g.__pendingFiles = [];
+  for (const [name, bytes] of files) await remotePutFile(name, bytes);
+  if (!g.__dirty || !g.__store) return;
+  g.__dirty = false;
+  g.__rev = await remoteSave(JSON.stringify(g.__store));
 }
 
 const uuid = () => crypto.randomUUID();
@@ -1201,7 +1252,8 @@ export function listPhotos(): string[] {
   const dir = path.join(process.cwd(), "public", "images", "menu");
   const up = path.join(DATA_DIR, "uploads");
   const a = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => /\.(jpe?g|png|webp)$/i.test(f)).map((f) => `/images/menu/${f}`) : [];
-  const b = fs.existsSync(up) ? fs.readdirSync(up).filter((f) => /\.(jpe?g|png|webp)$/i.test(f)).map((f) => `/media/${f}`) : [];
+  const local = fs.existsSync(up) ? fs.readdirSync(up).filter((f) => /\.(jpe?g|png|webp)$/i.test(f)) : [];
+  const b = [...new Set([...local, ...(remoteOn ? (db().uploads ?? []) : [])])].map((f) => `/media/${f}`);
   return [...a, ...b];
 }
 
@@ -1213,6 +1265,12 @@ export function saveUpload(bytes: Uint8Array, type: string): string {
   fs.mkdirSync(dir, { recursive: true });
   const name = `${randomBytes(8).toString("hex")}.${ext}`;
   fs.writeFileSync(path.join(dir, name), bytes);
+  if (remoteOn) {
+    (g.__pendingFiles ??= []).push([name, bytes]);
+    const st = db();
+    st.uploads = [...(st.uploads ?? []), name];
+    save();
+  }
   return `/media/${name}`;
 }
 

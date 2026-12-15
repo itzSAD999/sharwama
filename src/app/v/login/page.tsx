@@ -1,5 +1,8 @@
 "use client";
 
+// Shown on the hosted demo (Vercel sets NEXT_PUBLIC_VERCEL_ENV) or when set by hand. Remove for the real trial.
+const DEMO_PIN = process.env.NEXT_PUBLIC_DEMO_PIN || (process.env.NEXT_PUBLIC_VERCEL_ENV ? "0000" : "");
+
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { Logo } from "@/components/Logo";
@@ -59,9 +62,9 @@ function Login() {
       <p className="muted">
         Stand: <b style={{ color: "#fff" }}>{slug}</b>
       </p>
-      {process.env.NEXT_PUBLIC_DEMO_PIN && (
+      {DEMO_PIN && (
         <p className="demo-pin">
-          Demo PIN: <b>{process.env.NEXT_PUBLIC_DEMO_PIN}</b>
+          Demo PIN: <b>{DEMO_PIN}</b>
         </p>
       )}
       <div className={`pindots ${shake ? "shake" : ""}`}>

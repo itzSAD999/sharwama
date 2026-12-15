@@ -3,13 +3,14 @@ import { notFound } from "next/navigation";
 import { LogoMark } from "@/components/Logo";
 import { SiteFooter, SiteHeader } from "@/components/site/SiteHeader";
 import { waNumber } from "@/lib/phone";
-import { getMenu } from "@/lib/store";
+import { getMenu, syncIn } from "@/lib/store";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Visit us · Shawarma Girls" };
 
 
-export default function VisitPage() {
+export default async function VisitPage() {
+  await syncIn();
   const menu = getMenu(process.env.DEFAULT_STAND ?? "demo");
   if (!menu) notFound();
   const b = menu.business;

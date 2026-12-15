@@ -1,11 +1,12 @@
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { getMenu } from "@/lib/store";
+import { getMenu, syncIn } from "@/lib/store";
 import { MenuClient } from "./MenuClient";
 
 export const dynamic = "force-dynamic";
 
 export default async function MenuPage({ params }: { params: Promise<{ slug: string }> }) {
+  await syncIn();
   const { slug } = await params;
   const menu = getMenu(slug);
   if (!menu) notFound();

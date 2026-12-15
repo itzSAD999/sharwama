@@ -1,12 +1,13 @@
 import { notFound } from "next/navigation";
 import { SiteFooter, SiteHeader } from "@/components/site/SiteHeader";
-import { getMenu } from "@/lib/store";
+import { getMenu, syncIn } from "@/lib/store";
 import { Walkthrough } from "./Walkthrough";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "How it works · Shawarma Girls" };
 
-export default function HowItWorks() {
+export default async function HowItWorks() {
+  await syncIn();
   const menu = getMenu(process.env.DEFAULT_STAND ?? "demo");
   if (!menu) notFound();
   return (

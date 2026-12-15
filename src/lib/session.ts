@@ -1,4 +1,5 @@
 import "server-only";
+import { OrderError } from "./orders/machine";
 import { SignJWT, jwtVerify } from "jose";
 import { cookies } from "next/headers";
 
@@ -7,7 +8,7 @@ const TTL_SECONDS = 12 * 60 * 60; // short sessions: one working day
 
 function secret() {
   const s = process.env.SESSION_SECRET;
-  if (!s && process.env.NODE_ENV === "production") throw new Error("SESSION_SECRET is not set");
+  if (!s && process.env.NODE_ENV === "production") throw new OrderError("setup", "Server setup: SESSION_SECRET is missing. Add it in the hosting settings (Vercel → Settings → Environment Variables) and redeploy.");
   return new TextEncoder().encode(s ?? "dev-only-secret-change-me-dev-only-secret");
 }
 
