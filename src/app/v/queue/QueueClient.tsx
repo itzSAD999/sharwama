@@ -14,10 +14,10 @@ import type { VendorOrder } from "@/lib/views";
 
 // Three columns: paid orders go straight to "Making" (queued and preparing together).
 type ColKey = "awaiting_payment" | "making" | "ready";
-const COLS: { k: ColKey; title: string; empty: string }[] = [
-  { k: "awaiting_payment", title: "Awaiting payment", empty: "No unpaid orders." },
-  { k: "making", title: "Making", empty: "Paid orders appear here." },
-  { k: "ready", title: "Ready", empty: "Ready orders wait here for pickup." },
+const COLS: { k: ColKey; title: string; short: string; empty: string }[] = [
+  { k: "awaiting_payment", title: "Awaiting payment", short: "To pay", empty: "No unpaid orders." },
+  { k: "making", title: "Making", short: "Making", empty: "Paid orders appear here." },
+  { k: "ready", title: "Ready", short: "Ready", empty: "Ready orders wait here for pickup." },
 ];
 const colOf = (s: OrderStatus): ColKey | null => (s === "awaiting_payment" ? s : s === "queued" || s === "preparing" ? "making" : s === "ready" ? s : null);
 const FLAG_MS = 45 * 60_000;
@@ -204,7 +204,8 @@ export function QueueClient({ initial }: { initial: VendorOrder[] }) {
       <div className="qtabs" role="tablist">
         {COLS.map((c) => (
           <button key={c.k} className={`chip ${tab === c.k ? "on" : ""}`} onClick={() => setTab(c.k)} role="tab" aria-selected={tab === c.k}>
-            {c.title} <span className="n">{byCol.get(c.k)!.length}</span>
+            <span className="lg">{c.title}</span>
+            <span className="sm">{c.short}</span> <span className="n">{byCol.get(c.k)!.length}</span>
           </button>
         ))}
       </div>

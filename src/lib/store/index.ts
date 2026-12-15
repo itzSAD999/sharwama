@@ -43,9 +43,10 @@ import type {
 } from "../types";
 import { safeEqual, verifyPin } from "./pin";
 import { seed } from "./seed";
+import { demoHistory } from "./history";
 import { vendorView } from "../views";
 
-const STORE_VERSION = 13;
+const STORE_VERSION = 15;
 
 interface State {
   version: number;
@@ -67,16 +68,18 @@ const FILE = path.join(process.cwd(), ".data", "dev-store.json");
 const g = globalThis as unknown as { __store?: State };
 
 function fresh(): State {
+  const base = seed();
+  const past = demoHistory(base.businesses[0], base.menuItems, base.variants);
   return {
     version: STORE_VERSION,
-    ...seed(),
-    orders: [],
+    ...base,
+    orders: past.orders,
     events: [],
     refunds: [],
     customers: [],
     credit: [],
     dayCloses: [],
-    dayCounters: {},
+    dayCounters: past.counters,
   };
 }
 
@@ -1220,3 +1223,96 @@ export function getAdminMenu(businessId: string) {
     .map((m) => ({ ...m, variants: s.variants.filter((v) => v.menuItemId === m.id) }));
   return { items, modifiers: s.modifiers.filter((m) => m.businessId === businessId).sort((a, z) => a.sortOrder - z.sortOrder), photos: listPhotos() };
 }
+
+
+// ---- Owner insights ------------------------------------------------------
+// Sales over a period, compared with the period before. Paid orders only for
+// money; expired (unpaid) QR orders are shown as lost demand.
+
+export function getInsights(businessId: string, days: number, now = new Date()) {
+  const s = db();
+  const b = mustBusiness(businessId);
+  const dateAt = (back: number) => serviceDateFor(new Date(now.getTime() - back * 86_400_000), b.timezone);
+  // Completed days only: today is still running (it has its own page).
+  const to = dateAt(1);
+  const from = dateAt(days);
+  const prevFrom = dateAt(2 * days);
+  const mine = s.orders.filter((o) => o.businessId === b.id && o.serviceDate >= prevFrom && o.serviceDate <= to);
+  const cur = mine.filter((o) => o.serviceDate >= from);
+  const prev = mine.filter((o) => o.serviceDate < from);
+  const paid = (xs: Order[]) => xs.filter((o) => o.paymentStatus === "paid" && o.status !== "cancelled");
+  const money = (xs: Order[]) => paid(xs).reduce((t, o) => t + o.totalPesewas - o.waivedPesewas, 0);
+
+  const P = paid(cur);
+  const revenue = money(cur);
+  const prevRevenue = money(prev);
+
+  const series: { date: string; revenue: number; orders: number }[] = [];
+  for (let i = days; i >= 1; i--) {
+    const d = dateAt(i);
+    const xs = P.filter((o) => o.serviceDate === d);
+    series.push({ date: d, revenue: xs.reduce((t, o) => t + o.totalPesewas - o.waivedPesewas, 0), orders: xs.length });
+  }
+
+  const methods = { cash: 0, momo_manual: 0, online: 0, credit: 0 } as Record<PaymentMethod, number>;
+  for (const o of P) if (o.paymentMethod) methods[o.paymentMethod] += o.totalPesewas - o.waivedPesewas;
+  const channels = { qr: 0, phone: 0, walk_in: 0 } as Record<OrderSource, number>;
+  for (const o of P) channels[o.source] += 1;
+
+  const hours = Array.from({ length: 24 }, () => 0);
+  for (const o of P) hours[Number(new Intl.DateTimeFormat("en-GB", { timeZone: b.timezone, hour: "2-digit", hour12: false }).format(new Date(o.createdAt))) % 24] += 1;
+
+  const weekdays = Array.from({ length: 7 }, () => ({ revenue: 0, days: new Set<string>() }));
+  for (const o of P) {
+    const w = new Date(o.serviceDate + "T12:00:00Z").getUTCDay();
+    weekdays[w].revenue += o.totalPesewas - o.waivedPesewas;
+    weekdays[w].days.add(o.serviceDate);
+  }
+
+  const items = new Map<string, { name: string; qty: number; revenue: number }>();
+  for (const o of P) for (const i of o.items) {
+    const r = items.get(i.itemName) ?? { name: i.itemName, qty: 0, revenue: 0 };
+    r.qty += i.qty;
+    r.revenue += i.qty * i.unitPricePesewas;
+    items.set(i.itemName, r);
+  }
+  const top = [...items.values()].sort((a, z) => z.revenue - a.revenue).slice(0, 6).map((r) => ({ ...r, imageUrl: s.menuItems.find((m) => m.businessId === b.id && m.name === r.name)?.imageUrl ?? null }));
+
+  const mins = (a: string | null, z: string | null) => (a && z ? (Date.parse(z) - Date.parse(a)) / 60_000 : null);
+  const avg = (xs: (number | null)[]) => {
+    const v = xs.filter((x): x is number => x !== null);
+    return v.length ? Math.round(v.reduce((t, x) => t + x, 0) / v.length) : null;
+  };
+  const expired = cur.filter((o) => o.status === "expired");
+  const devices = new Map<string, number>();
+  for (const o of P) {
+    const k = o.customerPhone || o.deviceId;
+    if (k) devices.set(k, (devices.get(k) ?? 0) + 1);
+  }
+  const owed = s.credit.filter((c) => c.businessId === b.id).reduce((t, c) => t + c.amountPesewas, 0);
+
+  return {
+    days,
+    from,
+    to,
+    revenue,
+    orders: P.length,
+    avgOrder: P.length ? Math.round(revenue / P.length) : 0,
+    prevRevenue,
+    prevOrders: paid(prev).length,
+    series,
+    methods,
+    channels,
+    hours,
+    weekdays: weekdays.map((w) => (w.days.size ? Math.round(w.revenue / w.days.size) : 0)),
+    top,
+    waived: P.reduce((t, o) => t + o.waivedPesewas, 0),
+    owed,
+    lost: { count: expired.length, value: expired.reduce((t, o) => t + o.totalPesewas, 0) },
+    cancelled: cur.filter((o) => o.status === "cancelled").length,
+    prepMin: avg(P.map((o) => mins(o.paidAt, o.readyAt))),
+    pickupMin: avg(P.map((o) => mins(o.readyAt, o.collectedAt))),
+    returning: { customers: devices.size, repeat: [...devices.values()].filter((n) => n > 1).length },
+  };
+}
+export type Insights = ReturnType<typeof getInsights>;

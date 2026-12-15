@@ -7,7 +7,7 @@ import { Logo } from "../Logo";
 import { ToastProvider } from "../Toast";
 import { OfflineSync } from "./OfflineSync";
 
-export type VTab = "home" | "queue" | "new" | "scan" | "menu" | "today" | "customers" | "qr";
+export type VTab = "home" | "queue" | "new" | "scan" | "menu" | "today" | "insights" | "customers" | "qr";
 
 export interface Me {
   name: string;
@@ -21,9 +21,10 @@ const MAIN: { k: VTab; href: string; icon: string; short: string; long: string }
   { k: "new", href: "/v/new", icon: "plus", short: "Record", long: "Record order" },
   { k: "scan", href: "/v/scan", icon: "scan", short: "Hand over", long: "Hand over" },
 ];
-const MORE: { k: VTab; href: string; icon: string; long: string }[] = [
+const MORE: { k: VTab; href: string; icon: string; long: string; owner?: boolean }[] = [
   { k: "menu", href: "/v/menu", icon: "menu", long: "Menu & sold out" },
   { k: "today", href: "/v/today", icon: "chart", long: "Today & close" },
+  { k: "insights", href: "/v/insights", icon: "trend", long: "Insights", owner: true },
   { k: "customers", href: "/v/customers", icon: "people", long: "Credit" },
   { k: "qr", href: "/v/qr", icon: "qr", long: "Your QR code" },
 ];
@@ -66,7 +67,7 @@ export function VShell({ me, on, title, sub, back, actions, children }: { me: Me
             <span className="lbl-short">More</span>
           </Link>
           <div className="sep" />
-          {MORE.map((t) => (
+          {MORE.filter((t) => !t.owner || me.role === "owner").map((t) => (
             <Link key={t.k} href={t.href} title={t.long} className={`desk ${on === t.k ? "on" : ""}`}>
               <Icon name={t.icon} />
               <span className="lbl-long">{t.long}</span>

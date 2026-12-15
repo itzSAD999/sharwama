@@ -180,6 +180,18 @@ export function DashboardClient({ me, initial, soldOut }: { me: Me; initial: Tod
           </span>
           <Icon name="next" />
         </Link>
+        {owner && (
+          <Link href="/v/insights" className="mrow">
+            <span className="ic t-peach">
+              <Icon name="trend" />
+            </span>
+            <span className="grow">
+              <b>Insights</b>
+              <small>Sales, busy hours, best sellers</small>
+            </span>
+            <Icon name="next" />
+          </Link>
+        )}
       </div>
 
       <form action="/api/vendor/logout" method="post" style={{ marginTop: 24 }} className="mobile-only">
