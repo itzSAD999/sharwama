@@ -1,7 +1,7 @@
 "use client";
 
-// Shown on the hosted demo (Vercel sets NEXT_PUBLIC_VERCEL_ENV) or when set by hand. Remove for the real trial.
-const DEMO_PIN = process.env.NEXT_PUBLIC_DEMO_PIN || (process.env.NEXT_PUBLIC_VERCEL_ENV ? "0000" : "");
+// Set in next.config.ts: shown on the hosted demo only.
+const DEMO_PIN = process.env.NEXT_PUBLIC_DEMO_PIN;
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";

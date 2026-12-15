@@ -2,6 +2,8 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // Hosted demo (Vercel sets VERCEL=1 at build): show "Demo PIN: 0000" on the staff login. Remove for the real trial.
+  env: { NEXT_PUBLIC_DEMO_PIN: process.env.NEXT_PUBLIC_DEMO_PIN || (process.env.VERCEL ? "0000" : "") },
   async headers() {
     return [
       {
