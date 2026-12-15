@@ -835,6 +835,20 @@ export function serveNow(businessId: string, orderId: string, actor: Actor, now 
   return o;
 }
 
+/** One tap "Ready" for a paid order that was never started: logs preparing, then ready. */
+export function markReady(businessId: string, orderId: string, actor: Actor, now = new Date()): Order {
+  let o = findOrder(businessId, orderId);
+  if (o.status !== "queued") return transitionOrder(businessId, orderId, "ready", actor, {}, now);
+  const events: OrderEvent[] = [];
+  for (const to of ["preparing", "ready"] as const) {
+    const t = applyTransition(o, to, { actor, now });
+    o = t.order;
+    events.push(t.event);
+  }
+  replaceOrder(o, events);
+  return o;
+}
+
 export function collectOrder(businessId: string, orderId: string, proof: PickupProof, actor: Actor, now = new Date()): Order {
   const order = findOrder(businessId, orderId);
   let method: string;

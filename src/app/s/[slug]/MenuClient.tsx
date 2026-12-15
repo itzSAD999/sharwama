@@ -423,7 +423,7 @@ function SnackCard({ it, q, canOrder, onOpen, onAdd, hero, behind }: { it: Item;
         </button>
       </div>
       <div className="pc-pic">
-        <Dish item={{ ...it, tint: "none" }} className="pc-photo" eager={hero} />
+        <Dish item={{ ...it, tint: "none" }} className="pc-photo" eager={hero} cutout />
         {q > 0 && <span className="pc-q">{q} in order</span>}
       </div>
       <div className="pc-bar">

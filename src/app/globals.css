@@ -617,7 +617,7 @@ textarea.field { padding: 14px 18px; min-height: 88px; resize: vertical; }
 .col-head { display: none; }
 @media (min-width: 1100px) {
   .qtabs { display: none; }
-  .cols { grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: start; }
+  .cols { grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; }
   .col { display: flex; background: var(--d1); border-radius: var(--r-xl); padding: 12px; min-height: 60vh; }
   .col-head { display: flex; align-items: center; justify-content: space-between; padding: 4px; }
 }
@@ -952,6 +952,7 @@ textarea.field { padding: 14px 18px; min-height: 88px; resize: vertical; }
 .col-title i { width: 8px; height: 8px; border-radius: 99px; background: var(--st-await); }
 .col-title.c-queued i { background: var(--st-queued); }
 .col-title.c-preparing i { background: var(--st-prep); }
+.col-title.c-making i { background: var(--st-prep); }
 .col-title.c-ready i { background: var(--st-ready); }
 .col-head b { color: var(--d-muted); font-size: 15px; }
 .qtabs .chip.on, .frow .chip.on { background: #fff; color: var(--ink); }
@@ -1371,3 +1372,7 @@ textarea.field { padding: 14px 18px; min-height: 88px; resize: vertical; }
   .qa-tile small { font-size: 12px; padding: 0 2px; }
   .qa-tile .incart { top: 8px; left: 8px; }
 }
+/* cut-out food: no fade mask, whole dish visible, real shadow under its shape */
+.pc-photo.is-cut { -webkit-mask-image: none; mask-image: none; width: 84%; background: none; }
+.pc-photo.is-cut img { object-fit: contain; filter: drop-shadow(0 14px 14px rgba(70, 40, 10, .28)); }
+.pc:hover .pc-photo.is-cut { transform: scale(1.05) rotate(-2deg); }

@@ -12,12 +12,14 @@ import { cedis } from "@/lib/money";
 import type { OrderStatus } from "@/lib/types";
 import type { VendorOrder } from "@/lib/views";
 
-const COLS: { k: OrderStatus; title: string; empty: string }[] = [
+// Three columns: paid orders go straight to "Making" (queued and preparing together).
+type ColKey = "awaiting_payment" | "making" | "ready";
+const COLS: { k: ColKey; title: string; empty: string }[] = [
   { k: "awaiting_payment", title: "Awaiting payment", empty: "No unpaid orders." },
-  { k: "queued", title: "Queued", empty: "Nothing waiting – new orders appear here." },
-  { k: "preparing", title: "Preparing", empty: "Tap Start on a queued order." },
+  { k: "making", title: "Making", empty: "Paid orders appear here." },
   { k: "ready", title: "Ready", empty: "Ready orders wait here for pickup." },
 ];
+const colOf = (s: OrderStatus): ColKey | null => (s === "awaiting_payment" ? s : s === "queued" || s === "preparing" ? "making" : s === "ready" ? s : null);
 const FLAG_MS = 45 * 60_000;
 const UNDO_MS = 5000;
 
@@ -30,8 +32,7 @@ function sortKey(o: VendorOrder) {
 export function QueueClient({ initial }: { initial: VendorOrder[] }) {
   const toast = useToast();
   const [orders, setOrders] = useState(initial);
-  const [tab, setTab] = useState<OrderStatus>("queued");
-  const [sel, setSel] = useState<string[]>([]);
+  const [tab, setTab] = useState<ColKey>("making");
   const [now, setNow] = useState<number | null>(null);
   const [pay, setPay] = useState<VendorOrder | null>(null);
   const [payList, setPayList] = useState(false);
@@ -97,7 +98,7 @@ export function QueueClient({ initial }: { initial: VendorOrder[] }) {
     }, UNDO_MS);
     pending.current.set(o.id, { to, from, timer });
     toast({
-      text: `${o.dayCode} → ${to === "preparing" ? "Preparing" : "Ready"}`,
+      text: `${o.dayCode} is ready`,
       ms: UNDO_MS,
       action: {
         label: "Undo",
@@ -112,18 +113,6 @@ export function QueueClient({ initial }: { initial: VendorOrder[] }) {
     });
   }
 
-  async function startAll() {
-    const ids = sel;
-    setSel([]);
-    try {
-      const r = await api<VendorOrder[]>("/api/vendor/orders/start", { ids });
-      r.forEach(upsert);
-      toast({ text: `Started ${r.length} orders`, tone: "ok" });
-    } catch (e) {
-      toast({ text: e instanceof ApiError ? e.message : "Couldn't start them.", tone: "err" });
-    }
-  }
-
   const visible = useMemo(
     () =>
       orders.filter(
@@ -136,15 +125,15 @@ export function QueueClient({ initial }: { initial: VendorOrder[] }) {
   );
 
   const byCol = useMemo(() => {
-    const m = new Map<OrderStatus, VendorOrder[]>();
-    for (const c of COLS) m.set(c.k, visible.filter((o) => o.status === c.k).sort((a, z) => sortKey(a).localeCompare(sortKey(z))));
+    const m = new Map<ColKey, VendorOrder[]>();
+    for (const c of COLS) m.set(c.k, visible.filter((o) => colOf(o.status) === c.k).sort((a, z) => sortKey(a).localeCompare(sortKey(z))));
     return m;
   }, [visible]);
 
   // "4 Big, 2 Small" summary of what's on the grill.
   const makeNow = useMemo(() => {
     const c = new Map<string, number>();
-    for (const o of byCol.get("preparing") ?? []) for (const i of o.items) {
+    for (const o of byCol.get("making") ?? []) for (const i of o.items) {
       const k = `${["Regular", "Can", "Bottle", "Combo"].includes(i.variantLabel) ? "" : i.variantLabel + " "}${i.itemName.replace(" Shawarma", "")}`;
       c.set(k, (c.get(k) ?? 0) + i.qty);
     }
@@ -231,12 +220,7 @@ export function QueueClient({ initial }: { initial: VendorOrder[] }) {
                 </span>
                 <b>{list.length}</b>
               </div>
-              {c.k === "queued" && sel.length > 0 && (
-                <button className="btn btn-lime btn-block" onClick={startAll}>
-                  Start all {sel.length}
-                </button>
-              )}
-              {c.k === "preparing" && makeNow && (
+              {c.k === "making" && makeNow && (
                 <div className="makebar">
                   <small>Make now</small>
                   {makeNow}
@@ -245,14 +229,8 @@ export function QueueClient({ initial }: { initial: VendorOrder[] }) {
               {list.length === 0 && <div className="empty">{c.empty}</div>}
               {list.map((o) => {
                 const flagged = now !== null && o.paidAt && o.status !== "collected" && now - Date.parse(o.paidAt) > FLAG_MS;
-                const picked = sel.includes(o.id);
                 return (
-                  <article key={o.id} className={`ocard st-${o.status} ${picked ? "sel" : ""} ${flagged ? "flag" : ""}`}>
-                    {o.status === "queued" && (
-                      <button className="pick" onClick={() => setSel((s) => (picked ? s.filter((x) => x !== o.id) : [...s, o.id]))} aria-label={picked ? "Unselect" : "Select for Start all"}>
-                        {picked && <Icon name="check" size={18} stroke={3} />}
-                      </button>
-                    )}
+                  <article key={o.id} className={`ocard st-${o.status} ${flagged ? "flag" : ""}`}>
                     <div className="head">
                       <span className="code">{o.dayCode}</span>
                       <span className="grow" />
@@ -276,12 +254,7 @@ export function QueueClient({ initial }: { initial: VendorOrder[] }) {
                           Confirm payment
                         </button>
                       )}
-                      {o.status === "queued" && (
-                        <button className="btn" onClick={() => move(o, "preparing")}>
-                          Start
-                        </button>
-                      )}
-                      {o.status === "preparing" && (
+                      {(o.status === "queued" || o.status === "preparing") && (
                         <button className="btn" onClick={() => move(o, "ready")}>
                           Ready
                         </button>
