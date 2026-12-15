@@ -44,6 +44,7 @@ import type {
 import { safeEqual, verifyPin } from "./pin";
 import { seed } from "./seed";
 import { demoHistory } from "./history";
+import { DATA_DIR } from "../dataDir";
 import { cedis } from "../money";
 import { vendorView } from "../views";
 
@@ -65,7 +66,7 @@ interface State {
   dayCounters: Record<string, number>;
 }
 
-const FILE = path.join(process.cwd(), ".data", "dev-store.json");
+const FILE = path.join(DATA_DIR, "dev-store.json");
 const g = globalThis as unknown as { __store?: State };
 
 function fresh(): State {
@@ -1198,7 +1199,7 @@ export function setModifiers(businessId: string, chips: { id?: string; label: st
 
 export function listPhotos(): string[] {
   const dir = path.join(process.cwd(), "public", "images", "menu");
-  const up = path.join(process.cwd(), ".data", "uploads");
+  const up = path.join(DATA_DIR, "uploads");
   const a = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => /\.(jpe?g|png|webp)$/i.test(f)).map((f) => `/images/menu/${f}`) : [];
   const b = fs.existsSync(up) ? fs.readdirSync(up).filter((f) => /\.(jpe?g|png|webp)$/i.test(f)).map((f) => `/media/${f}`) : [];
   return [...a, ...b];
@@ -1208,7 +1209,7 @@ export function saveUpload(bytes: Uint8Array, type: string): string {
   const ext = type === "image/png" ? "png" : type === "image/webp" ? "webp" : type === "image/jpeg" ? "jpg" : null;
   if (!ext) throw new OrderError("bad_image", "Use a JPG, PNG or WebP photo.");
   if (bytes.byteLength > 3 * 1024 * 1024) throw new OrderError("too_big", "Photo is over 3 MB. Pick a smaller one.");
-  const dir = path.join(process.cwd(), ".data", "uploads");
+  const dir = path.join(DATA_DIR, "uploads");
   fs.mkdirSync(dir, { recursive: true });
   const name = `${randomBytes(8).toString("hex")}.${ext}`;
   fs.writeFileSync(path.join(dir, name), bytes);
