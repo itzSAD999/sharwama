@@ -44,6 +44,7 @@ import type {
 import { safeEqual, verifyPin } from "./pin";
 import { seed } from "./seed";
 import { demoHistory } from "./history";
+import { cedis } from "../money";
 import { vendorView } from "../views";
 
 const STORE_VERSION = 15;
@@ -1316,3 +1317,259 @@ export function getInsights(businessId: string, days: number, now = new Date()) 
   };
 }
 export type Insights = ReturnType<typeof getInsights>;
+
+// ---- Outcome engine --------------------------------------------------------
+// Turns the last 4 completed weeks into actions, each with the evidence, what to
+// do, a rough weekly value where one can honestly be estimated, and where to go.
+// Plus a prep forecast for the next open day (same weekday, last 4 weeks).
+
+export interface Outcome {
+  id: string;
+  priority: "high" | "medium" | "low";
+  title: string;
+  why: string;
+  action: string;
+  /** Rough extra money per week, pesewas. null when there is no honest estimate. */
+  weeklyPesewas: number | null;
+  link?: { href: string; label: string };
+}
+
+export function getOutcomes(businessId: string, now = new Date()) {
+  const s = db();
+  const b = mustBusiness(businessId);
+  const DAYS = 28;
+  const dateAt = (back: number) => serviceDateFor(new Date(now.getTime() - back * 86_400_000), b.timezone);
+  const from = dateAt(DAYS);
+  const to = dateAt(1);
+  const all = s.orders.filter((o) => o.businessId === b.id && o.serviceDate >= from && o.serviceDate <= to);
+  const paid = all.filter((o) => o.paymentStatus === "paid" && o.status !== "cancelled");
+  const openDays = new Set(paid.map((o) => o.serviceDate)).size || 1;
+  const perWeek = (x: number) => Math.round((x / openDays) * 6); // 6 open days a week
+  const sales = paid.reduce((t, o) => t + o.totalPesewas - o.waivedPesewas, 0);
+  const out: Outcome[] = [];
+  const hourOf = (iso: string) => Number(new Intl.DateTimeFormat("en-GB", { timeZone: b.timezone, hour: "2-digit", hour12: false }).format(new Date(iso))) % 24;
+  const priceOf = (name: string, label?: string) => {
+    const m = s.menuItems.find((i) => i.businessId === b.id && i.name === name);
+    const vs = m ? s.variants.filter((v) => v.menuItemId === m.id) : [];
+    return (label ? vs.find((v) => v.label === label) : vs[0])?.pricePesewas ?? 0;
+  };
+
+  // 1. Unpaid QR orders that expired: food nobody paid for in time.
+  const expired = all.filter((o) => o.status === "expired");
+  if (expired.length >= 3) {
+    const lost = expired.reduce((t, o) => t + o.totalPesewas, 0);
+    out.push({
+      id: "lost-orders",
+      priority: "high",
+      title: b.onlinePaymentsEnabled ? "Win back orders that expire unpaid" : "Turn on online payment",
+      why: `${expired.length} QR orders (${cedis(lost)}) expired unpaid in 4 weeks.`,
+      action: b.onlinePaymentsEnabled
+        ? "On the menu, the line \"Want it ready when you arrive? Pay online\" is already showing. Remind customers at the counter that paying online saves the order."
+        : "Customers who pay online can't let the order expire. Even if half of these had paid online, that is money you lost.",
+      weeklyPesewas: perWeek(lost * 0.5),
+      link: b.onlinePaymentsEnabled ? undefined : { href: "/paying", label: "How online pay works" },
+    });
+  }
+
+  // 2. Add-ons: a drink or fries with the shawarma.
+  const mainsOnly = paid.filter((o) => o.items.some((i) => /Shawarma/.test(i.itemName)));
+  const withSide = mainsOnly.filter((o) => o.items.some((i) => /Fries|Sobolo|Cola|Drink/i.test(i.itemName) || i.itemName.includes("Combo")));
+  const attach = mainsOnly.length ? withSide.length / mainsOnly.length : 1;
+  if (mainsOnly.length >= 30 && attach < 0.45) {
+    const target = 0.45;
+    const drink = priceOf("Sobolo") || 1000;
+    out.push({
+      id: "add-ons",
+      priority: "high",
+      title: "Offer a drink with every shawarma",
+      why: `Only ${Math.round(attach * 100)}% of shawarma orders include a drink or fries.`,
+      action: `Ask "Sobolo with that?" at the counter, and feature the Combo on the menu. Getting to ${Math.round(target * 100)}% adds about one ${cedis(drink)} drink per ${Math.round(1 / (target - attach))} orders.`,
+      weeklyPesewas: perWeek(mainsOnly.length * (target - attach) * drink),
+      link: { href: "/v/menu", label: "Feature the Combo" },
+    });
+  }
+
+  // 3. Small → Big.
+  let small = 0, upgrade = 0;
+  for (const o of paid) for (const i of o.items) if (i.variantLabel === "Small") {
+    small += i.qty;
+    upgrade += Math.max(0, priceOf(i.itemName, "Big") - i.unitPricePesewas) * i.qty;
+  }
+  const shawarmaQty = paid.reduce((t, o) => t + o.items.filter((i) => /Shawarma/.test(i.itemName)).reduce((u, i) => u + i.qty, 0), 0);
+  if (shawarmaQty && small / shawarmaQty > 0.25 && upgrade > 0) {
+    out.push({
+      id: "upsize",
+      priority: "medium",
+      title: "Suggest Big instead of Small",
+      why: `${Math.round((small / shawarmaQty) * 100)}% of shawarmas sold are Small.`,
+      action: "Ask \"Big one for a little more?\". If 1 in 5 Small buyers says yes, that is the amount shown.",
+      weeklyPesewas: perWeek(upgrade * 0.2),
+    });
+  }
+
+  // 4. Money owed.
+  const owedBy = new Map<string, number>();
+  for (const c of s.credit) if (c.businessId === b.id) owedBy.set(c.customerId, (owedBy.get(c.customerId) ?? 0) + c.amountPesewas);
+  const debtors = [...owedBy.values()].filter((v) => v > 0);
+  const owed = debtors.reduce((t, v) => t + v, 0);
+  if (owed > 0) {
+    out.push({
+      id: "credit",
+      priority: owed > 5000 ? "high" : "medium",
+      title: `Collect ${cedis(owed)} owed to you`,
+      why: `${debtors.length} customer${debtors.length === 1 ? "" : "s"} still owe${debtors.length === 1 ? "s" : ""} you money.`,
+      action: "Send each one the WhatsApp reminder from the Credit page. It is free and polite.",
+      weeklyPesewas: null,
+      link: { href: "/v/customers", label: "Open Credit" },
+    });
+  }
+
+  // 5. Waivers.
+  const waived = paid.reduce((t, o) => t + o.waivedPesewas, 0);
+  if (sales && waived / sales > 0.015) {
+    out.push({
+      id: "waivers",
+      priority: "medium",
+      title: "Cut down on waived money",
+      why: `${cedis(waived)} waived in 4 weeks (${(waived / sales * 100).toFixed(1)}% of sales).`,
+      action: "Put short payments on the customer's credit instead of waiving, so you can collect later.",
+      weeklyPesewas: perWeek(waived * 0.5),
+      link: { href: "/v/today", label: "See today's waivers" },
+    });
+  }
+
+  // 6. Making time at the busiest hour vs the rest.
+  const hours = Array.from({ length: 24 }, () => 0);
+  for (const o of paid) hours[hourOf(o.createdAt)]++;
+  const peak = hours.indexOf(Math.max(...hours));
+  const prep = (xs: Order[]) => {
+    const v = xs.filter((o) => o.paidAt && o.readyAt).map((o) => (Date.parse(o.readyAt!) - Date.parse(o.paidAt!)) / 60_000);
+    return v.length ? v.reduce((t, x) => t + x, 0) / v.length : null;
+  };
+  const atPeak = prep(paid.filter((o) => Math.abs(hourOf(o.createdAt) - peak) <= 1));
+  const offPeak = prep(paid.filter((o) => Math.abs(hourOf(o.createdAt) - peak) > 1));
+  if (atPeak && offPeak && atPeak > 8 && atPeak > offPeak * 1.25) {
+    out.push({
+      id: "peak-prep",
+      priority: "medium",
+      title: `Prep before ${String(peak - 1).padStart(2, "0")}:00`,
+      why: `Making takes ${Math.round(atPeak)} min around ${peak}:00, against ${Math.round(offPeak)} min the rest of the day.`,
+      action: "Slice meat, cut cabbage and warm pita before the rush. Use \"Make now\" on Orders to cook in batches.",
+      weeklyPesewas: null,
+      link: { href: "/v/queue", label: "Open Orders" },
+    });
+  } else if (atPeak && atPeak > 12) {
+    out.push({
+      id: "prep-time",
+      priority: "medium",
+      title: "Make orders faster",
+      why: `Orders take ${Math.round(atPeak)} min from paid to ready at the busiest hour.`,
+      action: "Prep fillings ahead and cook in batches with \"Make now\".",
+      weeklyPesewas: null,
+    });
+  }
+
+  // 7. Food waiting after it is ready.
+  const waits = paid.filter((o) => o.readyAt && o.collectedAt).map((o) => (Date.parse(o.collectedAt!) - Date.parse(o.readyAt!)) / 60_000);
+  const wait = waits.length ? waits.reduce((t, x) => t + x, 0) / waits.length : 0;
+  if (wait > 7) {
+    out.push({
+      id: "pickup",
+      priority: "low",
+      title: "Food waits too long after it's ready",
+      why: `On average ${Math.round(wait)} min between Ready and handed over. Shawarma gets cold.`,
+      action: "Call out codes as soon as they're ready, and tap the phone icon to call phone customers.",
+      weeklyPesewas: null,
+    });
+  }
+
+  // 8. Quiet weekday.
+  const byDay = Array.from({ length: 7 }, () => ({ total: 0, days: new Set<string>() }));
+  for (const o of paid) {
+    const w = new Date(o.serviceDate + "T12:00:00Z").getUTCDay();
+    byDay[w].total += o.totalPesewas - o.waivedPesewas;
+    byDay[w].days.add(o.serviceDate);
+  }
+  const avgs = byDay.map((d) => (d.days.size ? d.total / d.days.size : null));
+  const open = avgs.filter((x): x is number => x !== null);
+  const mean = open.length ? open.reduce((t, x) => t + x, 0) / open.length : 0;
+  const quiet = avgs.reduce<number | null>((q, v, i) => (v !== null && v < mean * 0.8 && (q === null || v < (avgs[q] ?? Infinity)) ? i : q), null);
+  if (quiet !== null) {
+    const name = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][quiet];
+    out.push({
+      id: "quiet-day",
+      priority: "low",
+      title: `${name}s are quiet`,
+      why: `${name} brings about ${cedis(Math.round(avgs[quiet]! / 100) * 100)}, against ${cedis(Math.round(mean / 100) * 100)} on an average day.`,
+      action: `Try a ${name} Combo deal, or post the menu link in student WhatsApp groups that morning.`,
+      weeklyPesewas: Math.round((mean - avgs[quiet]!) * 0.25),
+      link: { href: "/v/qr", label: "Get the menu link" },
+    });
+  }
+
+  // 9. Slow sellers.
+  const qty = new Map<string, number>();
+  for (const m of s.menuItems) if (m.businessId === b.id && m.isAvailable) qty.set(m.name, 0);
+  for (const o of paid) for (const i of o.items) if (qty.has(i.itemName)) qty.set(i.itemName, qty.get(i.itemName)! + i.qty);
+  const totalQty = [...qty.values()].reduce((t, x) => t + x, 0);
+  const slow = [...qty.entries()].filter(([, n]) => totalQty && n / totalQty < 0.03).map(([n]) => n);
+  if (slow.length) {
+    out.push({
+      id: "slow-sellers",
+      priority: "low",
+      title: `${slow.join(", ")} hardly sell${slow.length === 1 ? "s" : ""}`,
+      why: `Under 3% of items sold in 4 weeks.`,
+      action: "Feature it in \"Most ordered\" for a week, or take it off the menu to keep stock simple.",
+      weeklyPesewas: null,
+      link: { href: "/v/menu", label: "Edit menu" },
+    });
+  }
+
+  // 10. QR share.
+  const qr = paid.filter((o) => o.source === "qr").length;
+  if (paid.length >= 30 && qr / paid.length < 0.4) {
+    out.push({
+      id: "qr-share",
+      priority: "low",
+      title: "Get more people ordering by QR",
+      why: `Only ${Math.round((qr / paid.length) * 100)}% of orders come through the QR menu. The rest take your time at the counter.`,
+      action: "Print the QR poster for the counter and the queue line.",
+      weeklyPesewas: null,
+      link: { href: "/v/qr", label: "Print the poster" },
+    });
+  }
+
+  const rank = { high: 0, medium: 1, low: 2 };
+  out.sort((a, z) => rank[a.priority] - rank[z.priority] || (z.weeklyPesewas ?? 0) - (a.weeklyPesewas ?? 0));
+
+  // Prep forecast: next open day, from the same weekday over the last 4 weeks.
+  let next = new Date(now.getTime() + 86_400_000);
+  while (new Date(serviceDateFor(next, b.timezone) + "T12:00:00Z").getUTCDay() === 0) next = new Date(next.getTime() + 86_400_000);
+  const nextDate = serviceDateFor(next, b.timezone);
+  const wd = new Date(nextDate + "T12:00:00Z").getUTCDay();
+  const same = paid.filter((o) => new Date(o.serviceDate + "T12:00:00Z").getUTCDay() === wd);
+  const sameDays = new Set(same.map((o) => o.serviceDate)).size;
+  const portions = new Map<string, { name: string; total: number; sizes: Map<string, number> }>();
+  for (const o of same) for (const i of o.items) {
+    const p = portions.get(i.itemName) ?? { name: i.itemName, total: 0, sizes: new Map() };
+    p.total += i.qty;
+    p.sizes.set(i.variantLabel, (p.sizes.get(i.variantLabel) ?? 0) + i.qty);
+    portions.set(i.itemName, p);
+  }
+  const per = (n: number) => (sameDays ? Math.ceil(n / sameDays) : 0);
+  const sameHours = Array.from({ length: 24 }, () => 0);
+  for (const o of same) sameHours[hourOf(o.createdAt)]++;
+  const forecast = {
+    date: nextDate,
+    basedOnDays: sameDays,
+    orders: per(same.length),
+    sales: sameDays ? Math.round(same.reduce((t, o) => t + o.totalPesewas - o.waivedPesewas, 0) / sameDays) : 0,
+    peakHour: sameHours.indexOf(Math.max(...sameHours)),
+    items: [...portions.values()]
+      .sort((a, z) => z.total - a.total)
+      .map((p) => ({ name: p.name, qty: per(p.total), sizes: [...p.sizes.entries()].sort((a, z) => z[1] - a[1]).map(([label, n]) => ({ label, qty: per(n) })) })),
+  };
+
+  return { outcomes: out, forecast };
+}
+export type Outcomes = ReturnType<typeof getOutcomes>;

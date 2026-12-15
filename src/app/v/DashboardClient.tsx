@@ -1,5 +1,6 @@
 "use client";
 
+import type { Outcome } from "@/lib/store";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Icon } from "@/components/Icon";
@@ -19,7 +20,7 @@ function greet(h: number) {
  * Home for a one-person stand: the stand switch, the three things she does all day,
  * one line of money, what sells, and three links. Everything else lives one tap away.
  */
-export function DashboardClient({ me, initial, soldOut }: { me: Me; initial: Today; soldOut: number; items: number }) {
+export function DashboardClient({ me, initial, soldOut, tip }: { me: Me; initial: Today; soldOut: number; items: number; tip?: Outcome | null }) {
   const toast = useToast();
   const [t, setT] = useState(initial);
   const [hello, setHello] = useState("Hello");
@@ -105,6 +106,19 @@ export function DashboardClient({ me, initial, soldOut }: { me: Me; initial: Tod
           </div>
         </Link>
       </div>
+
+      {tip && (
+        <Link href="/v/insights" className="dash-tip">
+          <span className="ic">
+            <Icon name="trend" size={20} />
+          </span>
+          <span className="grow">
+            <b>{tip.title}</b>
+            <small>{tip.weeklyPesewas ? `Up to ${cedis(Math.round(tip.weeklyPesewas / 100) * 100)} more a week · ` : ""}See what to do</small>
+          </span>
+          <Icon name="next" />
+        </Link>
+      )}
 
       <Link href="/v/today" className="moneyline">
         <span>

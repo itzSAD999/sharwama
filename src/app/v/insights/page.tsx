@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { VShell } from "@/components/vendor/VShell";
-import { getInsights } from "@/lib/store";
+import { getInsights, getOutcomes } from "@/lib/store";
 import { requireMe } from "@/lib/vendorPage";
 import { InsightsClient } from "./InsightsClient";
 
@@ -12,7 +12,7 @@ export default async function InsightsPage() {
   if (me.role !== "owner") redirect("/v");
   return (
     <VShell me={me} on="insights" title="Insights" back="/v">
-      <InsightsClient initial={getInsights(businessId, 7)} />
+      <InsightsClient initial={getInsights(businessId, 7)} outcomes={getOutcomes(businessId)} />
     </VShell>
   );
 }

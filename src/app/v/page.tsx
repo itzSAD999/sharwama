@@ -1,5 +1,5 @@
 import { VShell } from "@/components/vendor/VShell";
-import { getAdminMenu, getToday } from "@/lib/store";
+import { getAdminMenu, getOutcomes, getToday } from "@/lib/store";
 import { requireMe } from "@/lib/vendorPage";
 import { DashboardClient } from "./DashboardClient";
 
@@ -11,7 +11,7 @@ export default async function VendorHome() {
   const menu = getAdminMenu(businessId);
   return (
     <VShell me={me} on="home">
-      <DashboardClient me={me} initial={getToday(businessId)} soldOut={menu.items.filter((i) => !i.isAvailable).length} items={menu.items.length} />
+      <DashboardClient me={me} initial={getToday(businessId)} soldOut={menu.items.filter((i) => !i.isAvailable).length} items={menu.items.length} tip={me.role === "owner" ? (getOutcomes(businessId).outcomes[0] ?? null) : null} />
     </VShell>
   );
 }

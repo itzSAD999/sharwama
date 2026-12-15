@@ -50,6 +50,11 @@ export function MenuClient({ menu, home = false }: { menu: MenuSnapshot; home?: 
   const [cat, setCat] = useState("");
   const [q, setQ] = useState("");
   const [savedOnly, setSavedOnly] = useState(false);
+  const searching = q.trim().length > 0;
+  // Typing in the bar jumps to the results once, so they are in view.
+  useEffect(() => {
+    if (searching) document.querySelector(".cats")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [searching]);
   const [bump, setBump] = useState(0);
 
   const canOrder = b.isOpen && !b.qrOrdersPaused;
@@ -152,16 +157,25 @@ export function MenuClient({ menu, home = false }: { menu: MenuSnapshot; home?: 
 
   return (
     <>
-      <SiteHeader on="menu" onTour={() => setTour(true)}>
-          {active ? (
-            <Link className="trackbtn" href={`/r/${active.id}?t=${active.token}`}>
-              <i /> Track {active.dayCode}
-            </Link>
-          ) : (
-            <span className={`openpill ${!b.isOpen ? "off" : b.qrOrdersPaused ? "busy" : ""}`}>
-              <i /> {!b.isOpen ? "Closed" : b.qrOrdersPaused ? "Busy" : <><span className="long">Open now</span><span className="short">Open</span></>}
-            </span>
-          )}
+      <SiteHeader
+        on="menu"
+        onTour={() => setTour(true)}
+        track={active ? { href: `/r/${active.id}?t=${active.token}`, label: `Track order ${active.dayCode}` } : undefined}
+        search={
+          <label className="msearch">
+            <Icon name="search" size={20} />
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search shawarma, fries, drinks…" aria-label="Search the menu" enterKeyHint="search" />
+            {q && (
+              <button onClick={() => setQ("")} aria-label="Clear search">
+                <Icon name="close" size={18} />
+              </button>
+            )}
+          </label>
+        }
+      >
+          <span className={`openpill ${!b.isOpen ? "off" : b.qrOrdersPaused ? "busy" : ""}`}>
+            <i /> {!b.isOpen ? "Closed" : b.qrOrdersPaused ? "Busy" : <><span className="long">Open now</span><span className="short">Open</span></>}
+          </span>
           <button className={`iconbtn dark ${bump ? "bump" : ""}`} key={bump} onClick={() => setCartOpen(true)} aria-label={`Your order, ${count} items`} data-tour="bag">
             <Icon name="bag" size={20} />
             {count > 0 && <span className="count">{count}</span>}
@@ -203,16 +217,6 @@ export function MenuClient({ menu, home = false }: { menu: MenuSnapshot; home?: 
 
 
             {popular.length > 0 && !q && !savedOnly && <HeroCards items={popular} canOrder={canOrder} qtyOf={qtyOf} onOpen={open} onAdd={quickAdd} />}
-
-            <label className="msearch">
-              <Icon name="search" size={20} />
-              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search shawarma, fries, drinks…" aria-label="Search the menu" enterKeyHint="search" />
-              {q && (
-                <button onClick={() => setQ("")} aria-label="Clear search">
-                  <Icon name="close" size={18} />
-                </button>
-              )}
-            </label>
 
             <nav className="cats" data-tour="cats" aria-label="Menu sections">
               {hearts.length > 0 && (

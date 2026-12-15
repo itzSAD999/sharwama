@@ -38,7 +38,7 @@ To test on a phone on the same Wi-Fi, open `http://<your-PC-IP>:3000/`.
 | `/v/scan` | Scan the receipt QR, or code + last 4 / name | all |
 | `/v/menu` | Sold-out switches, open / pause QR. Add, edit, reorder and remove items, photos, chips | sold-out: all; editing: owner |
 | `/v/today` | Totals by method, waived, credit, Close day | close: owner |
-| `/v/insights` | Last 7 / 30 completed days: sales vs before, busiest hours, best day, top sellers, how people pay, channels, making time, returning customers, lost (expired) orders | owner |
+| `/v/insights` | **Do this next**: actions ranked by impact with a rough weekly GH₵ value (lost orders, add-ons, Small→Big, money owed, waivers, peak prep, pickup wait, quiet day, slow sellers, QR use) and a **prep forecast** for the next open day. Then the last 7 / 30 completed days: sales vs before, busiest hours, best day, top sellers, how people pay, channels, making time, returning customers, lost (expired) orders | owner |
 | `/v/customers` | Customers on credit: balances, repayments, WhatsApp reminder | limits: owner |
 | `/v/qr` | The stand's ordering QR: print a poster, download, share the link | all |
 

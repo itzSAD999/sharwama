@@ -19,7 +19,21 @@ const LINKS: { k: Page; href: string; label: string }[] = [
  * The one header for every customer page: logo, page links (a drawer on phones),
  * and whatever actions the page needs on the right (status, track, bag).
  */
-export function SiteHeader({ on, children, onTour }: { on?: Page; children?: React.ReactNode; onTour?: () => void }) {
+export function SiteHeader({
+  on,
+  children,
+  onTour,
+  search,
+  track,
+}: {
+  on?: Page;
+  children?: React.ReactNode;
+  onTour?: () => void;
+  /** Search box shown inside the bar (menu page). */
+  search?: React.ReactNode;
+  /** The customer's live order, listed with the page links. */
+  track?: { href: string; label: string };
+}) {
   const [open, setOpen] = useState(false);
   useEffect(() => {
     document.body.style.overflow = open ? "hidden" : "";
@@ -29,28 +43,36 @@ export function SiteHeader({ on, children, onTour }: { on?: Page; children?: Rea
   }, [open]);
 
   return (
-    <header className="appbar">
+    <header className={`appbar ${search ? "has-search" : ""}`}>
       <div className="appbar-in">
         <Link href="/" aria-label="Shawarma Girls menu" className="appbar-logo">
           <Logo size={38} />
         </Link>
+        {search && <div className="appsearch">{search}</div>}
         <nav className="appnav" aria-label="Pages">
+          {track && (
+            <Link href={track.href} className="tracklink">
+              <i /> {track.label}
+            </Link>
+          )}
           {LINKS.map((l) => (
             <Link key={l.k} href={l.href} className={on === l.k ? "on" : ""} aria-current={on === l.k ? "page" : undefined}>
               {l.label}
             </Link>
           ))}
         </nav>
-        <span className="spacer" />
+        {!search && <span className="spacer" />}
         {children ?? (
           <Link href="/" className="btn btn-sm">
             Order now
           </Link>
         )}
-        <button className="iconbtn sm burger" onClick={() => setOpen(true)} aria-label="Open menu" aria-expanded={open}>
+        <button className="iconbtn sm burger" onClick={() => setOpen(true)} aria-label={track ? `Open menu – ${track.label}` : "Open menu"} aria-expanded={open}>
           <Icon name="burger" size={20} />
+          {track && <span className="live-dot" />}
         </button>
       </div>
+      {search && <div className="appsearch-row">{search}</div>}
 
       {open && (
         <>
@@ -63,6 +85,18 @@ export function SiteHeader({ on, children, onTour }: { on?: Page; children?: Rea
               </button>
             </div>
             <nav>
+              {track && (
+                <Link href={track.href} className="drawer-track" onClick={() => setOpen(false)}>
+                  <span className="dt-ic">
+                    <Icon name="timer" size={20} />
+                  </span>
+                  <span className="grow">
+                    <b>{track.label}</b>
+                    <small>See if it's ready</small>
+                  </span>
+                  <Icon name="next" size={18} />
+                </Link>
+              )}
               {LINKS.map((l) => (
                 <Link key={l.k} href={l.href} className={on === l.k ? "on" : ""} onClick={() => setOpen(false)}>
                   {l.label}

@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import Link from "next/link";
+import { useEffect, useState } from "react";
 import { Icon } from "@/components/Icon";
 import { api } from "@/lib/client";
 import { cedis } from "@/lib/money";
-import type { Insights } from "@/lib/store";
+import type { Insights, Outcomes } from "@/lib/store";
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const METHOD: Record<string, string> = { cash: "Cash", momo_manual: "MoMo at counter", online: "Online", credit: "On credit" };
@@ -13,8 +14,26 @@ const gh = (p: number) => "GH₵ " + Math.round(p / 100).toLocaleString("en-GB")
 const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0);
 const dayLabel = (d: string) => new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", timeZone: "UTC" });
 
-export function InsightsClient({ initial }: { initial: Insights }) {
+const DONE_KEY = "sv_outcomes_done";
+const WEEK = 7 * 86_400_000;
+
+export function InsightsClient({ initial, outcomes }: { initial: Insights; outcomes: Outcomes }) {
   const [data, setData] = useState(initial);
+  // "Done" hides an action on this phone for a week; it comes back if the data still says so.
+  const [done, setDone] = useState<Record<string, number>>({});
+  useEffect(() => {
+    try {
+      setDone(JSON.parse(localStorage.getItem(DONE_KEY) ?? "{}"));
+    } catch {}
+  }, []);
+  const markDone = (id: string) => {
+    const next = { ...done, [id]: Date.now() };
+    setDone(next);
+    localStorage.setItem(DONE_KEY, JSON.stringify(next));
+  };
+  const todo = outcomes.outcomes.filter((o) => !done[o.id] || Date.now() - done[o.id] > WEEK);
+  const weekly = todo.reduce((t, o) => t + (o.weeklyPesewas ?? 0), 0);
+  const fc = outcomes.forecast;
   const [busy, setBusy] = useState(false);
 
   async function load(days: number) {
@@ -51,6 +70,67 @@ export function InsightsClient({ initial }: { initial: Insights }) {
           </button>
         ))}
       </div>
+
+      {todo.length > 0 && (
+        <section className="ins-do" aria-label="Do this next">
+          <header>
+            <h2>Do this next</h2>
+            {weekly > 0 && <small>up to {gh(weekly)} more a week</small>}
+          </header>
+          <ol>
+            {todo.map((o) => (
+              <li key={o.id} className={`oc p-${o.priority}`}>
+                <div className="oc-top">
+                  <span className="oc-pri">{o.priority === "high" ? "Big win" : o.priority === "medium" ? "Worth doing" : "Small fix"}</span>
+                  {o.weeklyPesewas ? <span className="oc-val">+{gh(o.weeklyPesewas)}/week</span> : null}
+                </div>
+                <h3>{o.title}</h3>
+                <p className="oc-why">{o.why}</p>
+                <p className="oc-act">{o.action}</p>
+                <div className="oc-btns">
+                  {o.link && (
+                    <Link href={o.link.href} className="btn btn-sm">
+                      {o.link.label}
+                    </Link>
+                  )}
+                  <button className="link" onClick={() => markDone(o.id)}>
+                    <Icon name="check" size={16} /> Done
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ol>
+          <p className="oc-note">Values are rough estimates from your last 4 weeks of sales.</p>
+        </section>
+      )}
+
+      {fc.basedOnDays > 0 && (
+        <section className="ins-card ins-prep">
+          <header>
+            <h2>Prep for {new Date(fc.date + "T12:00:00Z").toLocaleDateString("en-GB", { weekday: "long", timeZone: "UTC" })}</h2>
+            <small>from the last {fc.basedOnDays} {new Date(fc.date + "T12:00:00Z").toLocaleDateString("en-GB", { weekday: "long", timeZone: "UTC" })}s</small>
+          </header>
+          <div className="prep-sum">
+            <span>
+              <b>~{fc.orders}</b> orders
+            </span>
+            <span>
+              <b>~{gh(fc.sales)}</b> sales
+            </span>
+            <span>
+              Rush at <b>{fc.peakHour}:00</b>
+            </span>
+          </div>
+          <ul className="prep-list">
+            {fc.items.map((i) => (
+              <li key={i.name}>
+                <b>{i.qty}×</b> {i.name}
+                {i.sizes.length > 1 && <small>{i.sizes.map((s) => `${s.qty} ${s.label}`).join(" · ")}</small>}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {empty ? (
         <div className="empty">No paid orders in this period yet. Insights fill in as you sell.</div>
